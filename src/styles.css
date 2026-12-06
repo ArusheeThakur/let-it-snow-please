@@ -42,26 +42,6 @@ p, h1 { margin: 0; }
 
 .masthead, .colophon { text-align: center; }
 
-.date {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 13px;
-  color: #d0ab84;
-  font: 500 10px/1.2 system-ui, sans-serif;
-  letter-spacing: .32em;
-  text-transform: uppercase;
-}
-
-.date::before, .date::after {
-  content: '';
-  width: clamp(19px, 3.5vw, 43px);
-  height: 1px;
-  background: linear-gradient(90deg, transparent, #b58e6a8e);
-}
-
-.date::after { transform: scaleX(-1); }
-
 h1 {
   margin-top: .14em;
   color: #f5e6ce;
@@ -165,7 +145,7 @@ h1 em {
 }
 
 .forecast {
-  margin: 7px 0 0;
+  margin: 16px 0 0;
   color: #d6c6b7;
   font-size: clamp(16px, 2vw, 20px);
   line-height: 1.1;
@@ -245,7 +225,6 @@ h1 em {
   white-space: nowrap;
 }
 
-.sound-action { grid-column: 1; grid-row: 1; justify-self: end; }
 .reset-action { grid-column: 3; grid-row: 1; justify-self: start; }
 
 .globe-actions .shake-patch {
@@ -285,6 +264,48 @@ h1 em {
 .globe-actions button:not(.shake-patch):hover { color: #fff0d7; text-decoration: underline; text-underline-offset: 3px; }
 .globe-actions .shake-patch:active { transform: translateY(1px); }
 .globe-actions button:focus-visible { outline: 1px dashed #f5d2ac; outline-offset: 2px; }
+
+/* A quiet stitched patch in the corner, out of the way of the globe's controls. */
+.sound-toggle {
+  position: absolute;
+  top: clamp(10px, 2svh, 18px);
+  right: clamp(10px, 2vw, 22px);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #c2a07b66;
+  border-radius: 50%;
+  background: #0d152199;
+  color: #efd1ad;
+  cursor: pointer;
+}
+
+.sound-toggle::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px dashed #c2a07b55;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.sound-toggle svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sound-toggle svg path:first-child { fill: currentColor; stroke: none; }
+.sound-toggle[aria-pressed='false'] { color: #bcac9d; }
+.sound-toggle:hover { color: #fff0d7; border-color: #e5ba8d99; }
+.sound-toggle:focus-visible { outline: 1px dashed #f5d2ac; outline-offset: 3px; }
 
 @media (max-width: 580px) {
   .counters .snowfall { font-size: 20px; }

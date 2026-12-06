@@ -139,8 +139,15 @@ function App() {
 
   return (
     <main className="page" ref={page}>
+      <button type="button" className="sound-toggle" aria-label="Sound" aria-pressed={!muted} onClick={toggleSound}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M4 9.5h3.2L12 5.6v12.8l-4.8-3.9H4z" />
+          {muted
+            ? <path d="M15.5 9.5l5 5m0-5l-5 5" />
+            : <path d="M15.4 9.1a4 4 0 010 5.8M17.9 6.7a7.4 7.4 0 010 10.6" />}
+        </svg>
+      </button>
       <header className="masthead">
-        <p className="date">December 2026</p>
         <h1>Let it snow, <em>please.</em></h1>
         <p className="forecast">December forecast: rain, rain &amp; more rain.</p>
       </header>
@@ -168,7 +175,6 @@ function App() {
         <div className="globe-actions">
           <button type="button" ref={shakeButton} className="shake-patch" aria-disabled={busy} onClick={() => shake()}
             onKeyDown={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault() }} aria-describedby="orbit-help">Shake</button>
-          <button type="button" className="sound-action" aria-label="Sound" aria-pressed={!muted} onClick={toggleSound}>Sound {muted ? 'off' : 'on'}</button>
           {experience.level === 4 && <button type="button" className="reset-action" onClick={reset}>Try again</button>}
         </div>
         <p className="sr-only" role="status">

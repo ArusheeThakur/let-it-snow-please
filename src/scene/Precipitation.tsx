@@ -15,11 +15,15 @@ const shower = [
   { count: 104, speed: 3.0, wind: .04, length: .19, opacity: .84, width: 1.9 },
   { count: 200, speed: 3.9, wind: .10, length: .25, opacity: .88, width: 2.1 },
   { count: 352, speed: 5.08, wind: .22, length: .31, opacity: .92, width: 2.3 },
-  { count: 506, speed: 6.15, wind: .38, length: .37, opacity: .96, width: 2.5 },
+  { count: 600, speed: 5.9, wind: .38, length: .40, opacity: .97, width: 2.65 },
+  // The deluge after the last snowflake melts: the wettest moment of the run.
+  { count: 760, speed: 6.3, wind: .46, length: .44, opacity: 1, width: 2.85 },
 ] as const
+// Index into `shower`: the weather level, or 5 for the deluge that follows the payoff.
+type Intensity = WeatherLevel | 5
 
-const maximumDrops = shower[4].count
-const splashCount = 150
+const maximumDrops = shower[5].count
+const splashCount = 210
 const innerRadiusSquared = (globeRadius - .051) ** 2
 const splashY = floorY + .029
 // Landing targets stay on the quilt well inside the glass.
@@ -87,7 +91,7 @@ function createStorm() {
 
   // Each drop leaves the underside of its cloud and is aimed at a point on the quilt inside that
   // cloud's share of the village, so the shower fans out over every character rather than a column.
-  function spawn(drop: typeof drops[number], source: RainSource, region: [number, number], level: WeatherLevel, delay: number) {
+  function spawn(drop: typeof drops[number], source: RainSource, region: [number, number], level: Intensity, delay: number) {
     const preset = shower[level]
     const cloud = source.position
     let tx = 0
@@ -127,10 +131,10 @@ function createStorm() {
     geometry.instanceCount = 0
   }
 
-  function frame(level: WeatherLevel, delta: number, sources: RainSource[], covers: Cover[], calm: boolean, onSplash?: () => void, moving = true) {
+  function frame(level: Intensity, delta: number, sources: RainSource[], covers: Cover[], calm: boolean, onSplash?: () => void, moving = true) {
     if (sources.length === 0) return
     const preset = shower[level]
-    const active = Math.floor(preset.count * (calm ? .10 : 1))
+    const active = Math.floor(preset.count * (calm ? .25 : 1))
     const regionOf = (i: number) => sources.length > 1 ? sources[i % sources.length].region : soloRegion
     const sourceOf = (i: number) => sources[i % sources.length]
     index = 0
@@ -428,6 +432,7 @@ export function Precipitation({ root, level, payoff, reducedMotion, onSplash }: 
     { position: new Vector3(-1.04, 2.86, 1.42), radius: .51, active: false },
   ], [])
   const calm = rainEases(payoff)
+  const intensity: Intensity = level === 4 && payoff === 'complete' ? 5 : level
 
   function sampleRig() {
     const scene = root.current
@@ -460,16 +465,16 @@ export function Precipitation({ root, level, payoff, reducedMotion, onSplash }: 
     if (reducedMotion && level > 0) {
       storm.reset()
       sampleRig()
-      for (let i = 0; i < 23; i++) storm.frame(level, .044, raining, covers, calm, undefined, false)
+      for (let i = 0; i < 23; i++) storm.frame(intensity, .044, raining, covers, calm, undefined, false)
     }
     invalidate()
-  }, [level, calm, reducedMotion, storm, invalidate])
+  }, [level, intensity, calm, reducedMotion, storm, invalidate])
 
   useLayoutEffect(() => () => storm.geometry.dispose(), [storm])
   useFrame((_, delta) => {
     if (level === 0 || reducedMotion) return
     sampleRig()
-    storm.frame(level, Math.min(delta, .069), raining, covers, calm, onSplash)
+    storm.frame(intensity, Math.min(delta, .069), raining, covers, calm, onSplash)
   })
 
   return (
