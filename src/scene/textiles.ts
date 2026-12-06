@@ -171,9 +171,9 @@ export function windowCloth() {
     map: texture,
     bumpMap: texture,
     bumpScale: .019,
-    emissive: new Color('#ff9c3c'),
+    emissive: new Color('#ff9439'),
     emissiveMap: texture,
-    emissiveIntensity: 1.35,
+    emissiveIntensity: 1.17,
     roughness: .85,
   })
 }

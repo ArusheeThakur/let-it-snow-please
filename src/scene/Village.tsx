@@ -1,11 +1,15 @@
-import { useMemo } from 'react'
 import {
-  AdditiveBlending, ExtrudeGeometry, MeshBasicMaterial, ShapeGeometry, Vector3,
+  AdditiveBlending, ExtrudeGeometry, MeshBasicMaterial, ShapeGeometry,
 } from 'three'
 import {
-  Button, Contact, Cushion, Disk, Glow, Puff, Seams, cutout, oval, roundedPath, type Point,
+  Button, Contact, Cushion, Disk, Glow, Puff, Seams, cutout, oval, roundedPath,
+  stuffedPanel, type FabricPoint, type Point,
 } from './geometry'
 import { canvasTexture, cloth, palette as c, windowCloth } from './textiles'
+import { clouds, cottages, floorY } from './staging'
+import { StaticCloth } from './StaticCloth'
+import { useLayoutEffect, useMemo } from 'react'
+import type { WeatherLevel } from '../weather'
 
 const trim = cloth('#d6b58d', 'knit')
 const deepTrim = cloth('#71404a', 'cord')
@@ -17,8 +21,8 @@ const taupe = cloth('#604037', 'cord')
 const lampHalo = new MeshBasicMaterial({
   map: canvasTexture(128, (ctx) => {
     const gradient = ctx.createRadialGradient(64, 64, 4, 64, 64, 64)
-    gradient.addColorStop(0, 'rgba(255,176,83,.33)')
-    gradient.addColorStop(.37, 'rgba(255,139,55,.17)')
+    gradient.addColorStop(0, 'rgba(255,165,72,.31)')
+    gradient.addColorStop(.37, 'rgba(255,132,49,.15)')
     gradient.addColorStop(1, 'rgba(255,120,30,0)')
     ctx.fillStyle = gradient
     ctx.fillRect(0, 0, 128, 128)
@@ -55,38 +59,73 @@ function Wreath({ p, scale = 1 }: { p: Point; scale?: number }) {
   )
 }
 
-function Cottage({ p, turn, scale, wall, roof, plaid = false }: {
-  p: Point; turn: number; scale: number; wall: string; roof: string; plaid?: boolean
+const gable = new ExtrudeGeometry(cutout([[-.55, .85], [.55, .85], [0, 1.52]]), {
+  depth: .63, bevelThickness: .037, bevelSize: .042, bevelSegments: 3, steps: 1,
+})
+
+export const fairyCloth = ['#d6a45f', '#e2c296', '#c89556'].map((color) => {
+  const material = cloth(color, 'linen').clone()
+  material.emissive.set(color)
+  material.emissiveMap = material.map
+  material.emissiveIntensity = .97
+  return material
+})
+
+const roofPanel = stuffedPanel([
+  [-.413, -.521], [.401, -.523], [.513, -.479], [.547, -.335], [.550, .339], [.510, .483],
+  [.405, .521], [-.405, .519], [-.513, .470], [-.551, .321], [-.550, -.333], [-.517, -.470],
+], [0, 0], .144, 60)
+
+function roofEdge(x: number): Point {
+  const z = .517 - .026 * (x / .489) ** 6
+  const [, , depth] = roofPanel.face(x, -z, 0)
+  return [x, depth, z + .008]
+}
+
+function roofCord(x: number): Point {
+  const [, y, z] = roofEdge(x)
+  return [x, y - .045 - .015 * Math.cos(x * 13), z + .018]
+}
+
+const roofStitch = Array.from({ length: 21 }, (_, i) => roofEdge(-.489 + i * .0489))
+const fairyCord = Array.from({ length: 21 }, (_, i) => roofCord(-.469 + i * .0469))
+
+function CottageRoof({ color }: { color: string }) {
+  const roof = cloth(color, 'knit')
+  return (
+    <>
+      {[-1, 1].map((side) => (
+        <group key={side} position={[side * .321, 1.268, 0]} rotation={[0, 0, -side * .848]}>
+          <mesh geometry={roofPanel.geometry} material={roof} rotation={[-Math.PI / 2, 0, 0]} />
+          <Seams paths={[roofStitch]} color="#a57152" radius={.011} dash={0} />
+          <Seams paths={[roofStitch.map(([x, y, z]) => [x, y + .011, z + .011])]}
+            color={gold} radius={.009} dash={.039} gap={.040} />
+          <Seams paths={[fairyCord]}
+            color="#85654d" radius={.006} dash={0} />
+          {[.145, .304, .465].map((x, i) => {
+            const [px, y, z] = roofCord(side * x)
+            return <Puff key={x} p={[px + side * .009, y - .010, z + .003]} r={[0, 0, -side * .73]}
+              s={[.017, .023, .017]} material={fairyCloth[i]} />
+          })}
+        </group>
+      ))}
+      <Puff p={[0, 1.619, .003]} s={[.116, .108, .515]} material={roof} />
+      <Button p={[.374, 1.296, .513]} size={.049} color="#bc8c59" />
+    </>
+  )
+}
+
+function Cottage({ p, turn, scale, rise, wall, roof, plaid = false }: {
+  p: Point; turn: number; scale: number; rise: number; wall: string; roof: string; plaid?: boolean
 }) {
   const front = .37
   const wallMaterial = cloth(wall, plaid ? 'plaid' : 'linen')
-  const roofMaterial = cloth(roof, 'knit')
-  const gable = useMemo(() => new ExtrudeGeometry(cutout([[-.55, .85], [.55, .85], [0, 1.52]]), {
-    depth: .63, bevelThickness: .037, bevelSize: .042, bevelSegments: 3, steps: 1,
-  }), [])
-  const eaves: Point[][] = [
-    [[-.67, .88, .549], [0, 1.63, .549]],
-    [[0, 1.63, .55], [.67, .88, .55]],
-  ]
   return (
-    <group position={p} rotation={[0, turn, 0]} scale={scale}>
-      <Contact p={[0, .018, 0]} s={[1.72, 1.15]} />
+    <group position={p} rotation={[0, turn, 0]} scale={[scale, scale * rise, scale]}>
+      <Contact p={[0, .015, .081]} s={[1.62, 1.14]} />
       <Cushion p={[0, .476, 0]} s={[1.12, .95, .75]} material={wallMaterial} />
-      <mesh position={[0, 0, -.315]} material={wallMaterial}>
-        <primitive object={gable} attach="geometry" />
-      </mesh>
-      <Cushion p={[.32, 1.24, 0]} r={[0, 0, -.855]} s={[1.05, .19, 1.01]} material={roofMaterial} />
-      <Cushion p={[-.32, 1.24, 0]} r={[0, 0, .855]} s={[1.05, .19, 1.01]} material={roofMaterial} />
-      <Puff p={[0, 1.61, .003]} s={[.105, .087, .53]} material={roofMaterial} />
-      {[.29, -.29].map((x) => (
-        <group key={x} position={[x, 1.255, .506]} rotation={[0, 0, x > 0 ? -.855 : .855]}>
-          <Puff s={[.49, .064, .046]} material={roofMaterial} />
-          <Seams paths={[[[-.48, 0, .047], [.48, 0, .047]]]} color={gold} radius={.0105} dash={.048} gap={.052} />
-        </group>
-      ))}
-      <Seams paths={eaves} color={roof} radius={.032} dash={0} />
-      <Seams paths={eaves.map((path) => path.map(([x, y, z]) => [x, y, z + .028]))}
-        color={gold} radius={.009} dash={.047} gap={.059} />
+      <mesh position={[0, 0, -.315]} material={wallMaterial} geometry={gable} />
+      <CottageRoof color={roof} />
       <Cushion p={[-.35, 1.44, -.21]} s={[.23, .61, .26]} material={cloth('#853d49', 'cord')} />
       <Cushion p={[-.35, 1.74, -.21]} s={[.28, .105, .31]} material={trim} />
       <Seams paths={[roundedPath(1.02, .857, .07, front + .009).map(([x, y, z]) => [x, y + .475, z])]}
@@ -95,8 +134,8 @@ function Cottage({ p, turn, scale, wall, roof, plaid = false }: {
       <Seams paths={[roundedPath(.275, .519, .09, .443).map(([x, y, z]) => [x - .237, y + .315, z])]}
         color="#deaa71" radius={.008} dash={.028} gap={.033} />
       <Button p={[-.158, .27, .455]} size={.048} />
-      <Window p={[.232, .57, front]} />
-      <Window p={[0, 1.164, .366]} scale={.64} />
+      <Window p={[.256, .637, front]} />
+      <Window p={[0, 1.199, .366]} scale={.68} />
       <Wreath p={[-.245, .58, .49]} scale={.66} />
       <Cushion p={[-.228, .058, .463]} s={[.48, .10, .29]} material={trim} />
     </group>
@@ -117,38 +156,65 @@ const starGeometry = new ExtrudeGeometry(starShape, {
   depth: .039, bevelThickness: .026, bevelSize: .022, bevelSegments: 3, steps: 1,
 })
 
-function Tree({ p, scale, turn = 0 }: { p: Point; scale: number; turn?: number }) {
+const canopyOutline: FabricPoint[] = [
+  [0, .770], [-.103, .667], [-.211, .447], [-.336, .280], [-.477, .136], [-.474, .073],
+  [-.388, .035], [-.252, .054], [-.132, .016], [-.009, .040], [.130, .016], [.245, .057],
+  [.376, .047], [.470, .087], [.454, .158], [.338, .285], [.199, .480], [.107, .687],
+]
+const boughs = [.51, .43, .34].map((width, tier) => stuffedPanel(
+  canopyOutline.map(([x, y]) => [x * width / .48, y * (1 + tier * .016)]),
+  [tier === 1 ? -.016 : .012, .294],
+  .236 - tier * .032,
+))
+const boughStitches: FabricPoint[][] = [
+  [[-.012, .095], [0, .234], [-.006, .451]],
+  [[-.172, .171], [-.088, .197], [0, .255], [.105, .205], [.173, .172]],
+  [[-.110, .313], [-.052, .348], [0, .392], [.059, .359], [.111, .316]],
+]
+const treeSwag: FabricPoint[] = [
+  [-.292, .163], [-.198, .123], [-.085, .107], [.038, .111], [.151, .132], [.264, .174],
+]
+
+function CanopyButton({ panel, x, y, size, color }: {
+  panel: ReturnType<typeof stuffedPanel>; x: number; y: number; size: number; color: string
+}) {
+  const sample = .012
+  const dx = (panel.face(x + sample, y)[2] - panel.face(x - sample, y)[2]) / (2 * sample)
+  const dy = (panel.face(x, y + sample)[2] - panel.face(x, y - sample)[2]) / (2 * sample)
+  return <Button p={panel.face(x, y, .011)} r={[Math.atan(dy), -Math.atan(dx), 0]} size={size} color={color} />
+}
+
+function Tree({ p, scale, turn, lean, decorated = false }: {
+  p: Point; scale: number; turn: number; lean: number; decorated?: boolean
+}) {
   return (
-    <group position={p} scale={scale} rotation={[0, turn, .025]}>
-      <Contact p={[0, .016, 0]} s={[1.34, 1.09]} />
-      <Disk p={[0, .26, 0]} s={[.109, .53, .104]} material={taupe} />
-      {[.28, .66, 1.01].map((y, i) => {
-        const width = [.51, .43, .34][i]
-        const outline: [number, number][] = [[-width, .096], [-width * .71, .34], [-width * .34, .58],
-          [-.025, .76], [.108, .64], [width * .58, .39], [width, .103], [width * .7, .005],
-          [width * .32, .045], [0, -.005], [-width * .43, .03], [-width * .76, 0]]
-        const front = width * .51
-        const branches: Point[][] = [
-          [[0, .08, front + .035], [0, .46, front + .035]],
-          [[-.21, .17, front + .032], [0, .27, front + .038], [.21, .17, front + .032]],
-          [[-.13, .33, front + .032], [0, .41, front + .039], [.13, .33, front + .032]],
-        ]
+    <group position={p} scale={scale} rotation={[0, turn, lean]}>
+      <Contact p={[0, .017, .010]} s={[1.24, .99]} />
+      <Puff p={[0, .256, 0]} s={[.108, .265, .100]} material={taupe} />
+      {[.25, .643, 1.023].map((y, i) => {
+        const bough = boughs[i]
         return (
-          <group key={y} position={[0, y, 0]}>
-            <mesh position={[0, 0, -front]} material={cloth(evergreen[i], 'felt')}>
-              <extrudeGeometry args={[cutout(outline), {
-                depth: front * 2, bevelThickness: .045, bevelSize: .051, bevelSegments: 3, steps: 1,
-              }]} />
-            </mesh>
-            <Seams paths={[[...outline, outline[0]].map(([x, yy]) => [x * .975, yy, front + .039])]}
-              color="#c7a778" radius={.01} dash={.043} gap={.059} />
-            <Seams paths={branches} color="#cab78a" radius={.013} dash={0} />
-            <Button p={[width * (i % 2 ? -.47 : .49), .18, front + .042]} size={.067}
+          <group key={y} position={[i % 2 === 0 ? -.013 : .021, y, i === 0 ? .019 : -.031]}
+            rotation={[i === 1 ? -.045 : .020, i === 1 ? .12 : 0, i === 1 ? -.056 : .019]}>
+            <mesh geometry={bough.geometry} material={cloth(evergreen[i], 'felt')} />
+            <Seams paths={[bough.seam(1)]} color="#697151" radius={.012} dash={0} />
+            <Seams paths={[bough.seam(.909, .009)]} color="#c7a778" radius={.009} dash={.032} gap={.043} />
+            <Seams paths={boughStitches.map((branch) => branch.map(([x, y]) => bough.face(x * (1 - i * .13), y, .011)))}
+              color="#bda97f" radius={.010} dash={0} />
+            <CanopyButton panel={bough} x={i % 2 === 0 ? .181 : -.140} y={.178} size={.052 - i * .002}
               color={i % 2 ? '#b9824b' : '#9c5150'} />
+            {decorated && i === 0 && <>
+              <CanopyButton panel={bough} x={-.250} y={.207} size={.043} color="#c19863" />
+              <Seams paths={[treeSwag.map(([x, y]) => bough.face(x, y, .018))]} color="#9e8258" radius={.009} dash={0} />
+              {treeSwag.slice(1, -1).map(([x, y], index) => (
+                <Puff key={x} p={bough.face(x, y - .015, .030)} s={[.020, .024, .016]}
+                  material={fairyCloth[index % fairyCloth.length]} />
+              ))}
+            </>}
           </group>
         )
       })}
-      <group position={[0, 1.84, .11]}>
+      <group position={[-.015, 1.835, .105]} rotation={[0, -.035, lean * -.65]}>
         <mesh geometry={starGeometry} material={cloth('#cb9144', 'felt')} />
         <Seams paths={[[...star, star[0]].map(([x, y]) => [x * .82, y * .82, .069])]}
           color="#f0cd8b" radius={.012} dash={.030} gap={.022} />
@@ -183,7 +249,7 @@ function Lamp({ p }: { p: Point }) {
       <Puff p={[0, 1.746, 0]} s={[.257, .042, .252]} material={taupe} />
       <Puff p={[0, 1.956, 0]} s={[.062, .062, .062]} material={trim} />
       <Glow p={[0, 1.60, .183]} width={.85} height={.85} material={lampHalo} />
-      <pointLight position={[.08, 1.59, .24]} color={c.amber} intensity={.8} distance={2.7} decay={2} />
+      <pointLight position={[.12, 1.55, .23]} color="#ffb466" intensity={1.78} distance={2.6} decay={2} />
     </group>
   )
 }
@@ -226,82 +292,97 @@ export function Sprig({ p, scale = 1, turn = 0 }: { p: Point; scale?: number; tu
 const buntingCloth = ['#a3464f', '#cd9c5e', '#496381', '#b75b54', '#d1a068']
 const flagOutline: [number, number][] = [[-.162, 0], [.162, 0], [.018, -.269], [-.015, -.273]]
 const flagGeometry = new ShapeGeometry(cutout(flagOutline))
-const buntingPosition = (x: number) => 3.78 + .37 * (x / 1.65) ** 2 + .045 * x
+const buntingPosition = (x: number) => 3.56 + .30 * (x / 1.65) ** 2 + .042 * x
+const buntingDepth = -1.15
+const buntingPivot: Point = [0, 3.64, buntingDepth]
 
 function Bunting() {
   const line = Array.from({ length: 25 }, (_, i): Point => {
     const x = -1.74 + i * .145
-    return [x, buntingPosition(x), -.54]
+    return [x, buntingPosition(x), buntingDepth]
   })
   return (
-    <group>
-      <Seams paths={[[[-2.19, 4.18, -.53], line[0]], [line[line.length - 1], [2.09, 4.31, -.53]]]}
-        color="#a28970" radius={.011} dash={0} />
-      <Seams paths={[line]} color="#b89874" radius={.022} dash={0} />
-      <Seams paths={[line.map(([x, y, z]) => [x, y + .005, z + .018])]}
-        color="#ebcf9e" radius={.009} dash={.045} gap={.043} />
-      {[-1.34, -.90, -.46, 0, .46, .9, 1.34].map((x, i) => (
-        <group key={x} position={[x, buntingPosition(x) - .011, -.518]} rotation={[.10, -.13, x * .17]}>
-          <mesh geometry={flagGeometry} material={cloth(buntingCloth[i % buntingCloth.length], i % 3 === 1 ? 'plaid' : 'felt')} />
-          <Seams paths={[[...flagOutline, flagOutline[0]].map(([px, y]) => [px * .83, y * .9 - .01, .01])]}
-            color="#ead1a9" radius={.0075} dash={.022} gap={.022} />
-          {i % 2 === 0 && <Seams paths={[[[0, -.177, .01], [0, -.064, .01]],
-            [[-.05, -.093, .012], [.05, -.145, .012]], [[.05, -.093, .012], [-.05, -.145, .012]]]}
-            color="#f3d5a4" radius={.0073} dash={0} />}
-        </group>
-      ))}
+    <group name="bunting-pivot" position={buntingPivot}>
+      <group position={buntingPivot.map((axis) => -axis) as Point}>
+        <Seams paths={[[[-2.10, 3.99, buntingDepth], line[0]], [line[line.length - 1], [2.04, 4.10, buntingDepth]]]}
+          color="#a28970" radius={.011} dash={0} />
+        <Seams paths={[line]} color="#ac8d6f" radius={.016} dash={0} />
+        <Seams paths={[line.map(([x, y, z]) => [x, y + .005, z + .018])]}
+          color="#ceb58f" radius={.007} dash={.045} gap={.043} />
+        {[-1.34, -.90, -.46, 0, .46, .9, 1.34].map((x, i) => (
+          <group key={x} position={[x, buntingPosition(x) - .005, buntingDepth + .018]} rotation={[.10, -.13, x * .14]} scale={.82}>
+            <mesh geometry={flagGeometry} material={cloth(buntingCloth[i % buntingCloth.length], i % 3 === 1 ? 'plaid' : 'felt')} />
+            <Seams paths={[[...flagOutline, flagOutline[0]].map(([px, y]) => [px * .83, y * .9 - .01, .01])]}
+              color="#ead1a9" radius={.0075} dash={.022} gap={.022} />
+            {i % 2 === 0 && <Seams paths={[[[0, -.177, .01], [0, -.064, .01]],
+              [[-.05, -.093, .012], [.05, -.145, .012]], [[.05, -.093, .012], [-.05, -.145, .012]]]}
+              color="#f3d5a4" radius={.0073} dash={0} />}
+          </group>
+        ))}
+      </group>
     </group>
   )
 }
 
-const cloudOutline: [number, number][] = [
-  [-.8, -.04], [-.76, .08], [-.65, .17], [-.53, .17], [-.48, .32], [-.34, .43], [-.2, .44],
-  [-.07, .39], [.015, .32], [.105, .48], [.26, .56], [.425, .54], [.56, .43], [.61, .26],
-  [.74, .23], [.84, .12], [.86, -.012], [.79, -.12], [.65, -.18], [.45, -.195], [.22, -.18],
-  [.01, -.20], [-.2, -.22], [-.46, -.21], [-.665, -.17], [-.77, -.11],
-]
-const cloudGeometry = new ExtrudeGeometry(cutout(cloudOutline), {
-  depth: .13, bevelThickness: .075, bevelSize: .068, bevelSegments: 4, steps: 1,
-})
+const cloud = stuffedPanel([
+  [-.820, -.033], [-.761, .101], [-.616, .169], [-.508, .158], [-.478, .302], [-.351, .418],
+  [-.190, .430], [-.050, .362], [.027, .336], [.154, .483], [.302, .535], [.440, .501],
+  [.553, .388], [.592, .239], [.704, .219], [.816, .125], [.853, .008], [.792, -.111],
+  [.652, -.175], [.441, -.181], [.250, -.166], [.007, -.194], [-.259, -.204], [-.472, -.201], [-.694, -.153],
+], [.011, .051], .204, 72)
 
-function Cloud() {
+const smallCloud = stuffedPanel([
+  [-.77, -.07], [-.73, .08], [-.56, .17], [-.39, .18], [-.28, .34],
+  [-.13, .41], [.05, .37], [.18, .24], [.32, .29], [.49, .26], [.57, .14],
+  [.72, .09], [.77, -.04], [.69, -.15], [.49, -.19], [.18, -.19], [-.13, -.21], [-.46, -.19], [-.66, -.16],
+], [0, .028], .18, 62)
+const skyCloth = ['#9cabb9', '#929eae', '#8795aa', '#728399', '#647285']
+
+function Cloud({ index, level }: { index: number; level: WeatherLevel }) {
+  const { position, scale, sling } = clouds[index]
+  const textile = index === 0 ? smallCloud : cloud
+  const material = useMemo(() => cloth(skyCloth[0], 'felt').clone(), [])
+  useLayoutEffect(() => () => material.dispose(), [material])
+  material.color.set(skyCloth[level])
   return (
-    <group position={[.43, 4.46, -.35]} rotation={[.02, -.065, .08]} scale={.94}>
-      <Seams paths={[[[-.41, .30, -.05], [-.44, .967, -.07]], [[.35, .49, -.05], [.33, .94, -.07]]]}
-        color="#8c8784" radius={.008} dash={0} />
-      <mesh geometry={cloudGeometry} material={cloth('#8792a2', 'felt')} />
-      <Seams paths={[[...cloudOutline, cloudOutline[0]].map(([x, y]) => [x * .983, y, .205])]}
-        color="#e0cdb5" radius={.012} dash={.043} gap={.037} />
-      <Seams paths={[[[-.59, -.016, .205], [-.53, .028, .206], [-.43, .035, .205], [-.34, -.014, .206]],
-        [[.26, .19, .205], [.325, .25, .206], [.429, .248, .205], [.49, .195, .205]]]}
-        color="#777a86" radius={.012} dash={0} />
+    <group name={`cloud-pivot-${index}`} position={[position[0], position[1] + sling, position[2]]}>
+      <group position={[0, -sling, 0]} rotation={[.02, index ? -.08 : .14, index ? .11 : -.09]} scale={scale}>
+        <group name={`rain-emitter-${index}`} position={[0, -.19, 0]} />
+        <Seams paths={[[[-.32, .315, -.045], [-.40, sling / scale, -.070]],
+          [[.33, index ? .47 : .252, -.045], [.42, sling / scale * .92, -.068]]]}
+          color="#a49b8d" radius={.008} dash={0} />
+        <mesh geometry={textile.geometry} material={material} />
+        <Seams paths={[textile.seam(1)]} color="#7b818c" radius={.014} dash={0} />
+        <Seams paths={[textile.seam(.923, .009)]} color="#d9c8b2" radius={.010} dash={.040} gap={.034} />
+        <Seams paths={[[[-.59, -.025], [-.52, .001], [-.43, .006], [-.36, -.014]],
+          [[.18, .179], [.26, .205], [.35, .195]]].map((line) => line.map(([x, y]) => textile.face(x, y, .005)))}
+          color="#858d99" radius={.008} dash={.023} gap={.017} />
+      </group>
     </group>
   )
 }
 
-export const floorY = .87
-
-export function Village() {
+export function Village({ level }: { level: WeatherLevel }) {
   return (
     <>
-      <Cottage p={[-1.01, floorY, -.9]} scale={1.08} turn={.20} wall="#ab6459" roof="#77625c" plaid />
-      <Cottage p={[.015, floorY, -1.39]} scale={1.20} turn={-.075} wall="#977750" roof="#4d6558" />
-      <Cottage p={[1.05, floorY, -.88]} scale={1.15} turn={-.23} wall="#bf8c68" roof="#933645" plaid />
-      <Tree p={[-1.61, floorY, -.29]} scale={1.16} turn={.28} />
-      <Tree p={[1.66, floorY, -.17]} scale={.89} turn={-.21} />
-      <Tree p={[-.94, floorY, -1.48]} scale={1.57} turn={.08} />
-      <Tree p={[.92, floorY, -1.42]} scale={1.31} turn={-.22} />
-      <Tree p={[1.77, floorY, .49]} scale={.62} turn={.17} />
-      <Lamp p={[-1.51, floorY, .68]} />
-      <Fence p={[-1.50, floorY, 1.12]} turn={.56} />
-      <Fence p={[1.51, floorY, 1.032]} turn={-.64} />
-      <Sprig p={[-1.12, floorY, 1.58]} scale={.82} turn={.14} />
-      <Sprig p={[1.27, floorY, 1.49]} scale={.91} turn={-.3} />
-      <Sprig p={[-1.73, floorY, .98]} scale={.67} />
-      <Sprig p={[1.75, floorY, .80]} scale={.73} />
+      <StaticCloth>
+        {cottages.map((cottage) => <Cottage key={cottage.roof} {...cottage} />)}
+        <Tree p={[-1.65, floorY, -.29]} scale={1.11} turn={.33} lean={.063} decorated />
+        <Tree p={[1.67, floorY, -.23]} scale={.84} turn={-.28} lean={-.079} decorated />
+        <Tree p={[-.97, floorY, -1.52]} scale={1.47} turn={.10} lean={.065} />
+        <Tree p={[.98, floorY, -1.39]} scale={1.25} turn={-.13} lean={-.076} />
+        <Tree p={[1.78, floorY, .46]} scale={.58} turn={.24} lean={.048} />
+        <Lamp p={[-1.51, floorY, .68]} />
+        <Fence p={[-1.50, floorY, 1.12]} turn={.56} />
+        <Fence p={[1.51, floorY, 1.032]} turn={-.64} />
+        <Sprig p={[-1.12, floorY, 1.58]} scale={.82} turn={.14} />
+        <Sprig p={[1.27, floorY, 1.49]} scale={.91} turn={-.3} />
+        <Sprig p={[-1.73, floorY, .98]} scale={.67} />
+        <Sprig p={[1.75, floorY, .80]} scale={.73} />
+      </StaticCloth>
       <Bunting />
-      <Cloud />
-      <pointLight position={new Vector3(.85, 1.62, -.22)} color={c.amber} intensity={.9} distance={2.8} decay={2} />
+      {clouds.map((_, index) => <Cloud key={index} index={index} level={level} />)}
+      <pointLight position={[1.04, 2.10, -.10]} color="#ffc07b" intensity={1.65} distance={2.17} decay={2} />
       <pointLight position={[-.92, 1.56, -.22]} color={c.amber} intensity={.6} distance={2.3} decay={2} />
     </>
   )

@@ -1,12 +1,11 @@
+import { useLayoutEffect } from 'react'
+import type { WeatherLevel } from '../weather'
 import {
   BufferGeometry, DoubleSide, Float32BufferAttribute, MeshStandardMaterial, ShaderMaterial, SphereGeometry,
 } from 'three'
 import { Button, Contact, Disk, Puff, Seams, cutout, type Point } from './geometry'
 import { canvasTexture, cloth, palette as c, randomFrom } from './textiles'
-import { floorY } from './Village'
-
-const globeRadius = 2.77
-const globeCenter = 2.68
+import { floorY, globeCenter, globeRadius } from './staging'
 const floorRadius = Math.sqrt(globeRadius ** 2 - (globeCenter - floorY) ** 2)
 const shellGeometry = new SphereGeometry(globeRadius, 112, 72, 0, Math.PI * 2, 0,
   Math.acos((floorY - globeCenter) / globeRadius))
@@ -15,26 +14,25 @@ const glass = new ShaderMaterial({
   transparent: true,
   depthWrite: false,
   toneMapped: false,
+  uniforms: { wetness: { value: 0 } },
   vertexShader: `
-    varying vec3 worldNormal;
     varying vec3 viewNormal;
+    varying vec2 shellUv;
     void main() {
-      worldNormal = normalize(mat3(modelMatrix) * normal);
+      shellUv = uv;
       viewNormal = normalize(normalMatrix * normal);
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     }
   `,
   fragmentShader: `
-    varying vec3 worldNormal;
     varying vec3 viewNormal;
+    varying vec2 shellUv;
 
-    float reflection(vec3 ray, vec3 light, vec3 tangent, vec2 size) {
-      light = normalize(light);
-      tangent = normalize(tangent - light * dot(light, tangent));
-      vec3 up = cross(light, tangent);
-      vec2 offset = vec2(dot(ray, tangent), dot(ray, up)) / size;
-      if (dot(ray, light) < 0.0) return 0.0;
-      return exp(-dot(offset, offset) * 2.4);
+    uniform float wetness;
+    float hash(vec2 point) {
+      vec3 p = fract(vec3(point.xyx) * .1031);
+      p += dot(p, p.yzx + 33.33);
+      return fract((p.x + p.y) * p.z);
     }
     float glint(vec2 normal, vec2 center, vec2 tangent, vec2 size) {
       vec2 shift = normal - center;
@@ -43,31 +41,35 @@ const glass = new ShaderMaterial({
       return exp(-dot(local, local) * 2.1);
     }
     void main() {
-      vec3 n = normalize(worldNormal);
-      vec3 v = normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]));
       vec3 rimNormal = normalize(viewNormal);
-      float edge = clamp(dot(n, v), 0.0, 1.0);
-      float rim = pow(1.0 - edge, 6.5);
-      float hairline = pow(1.0 - edge, 22.0);
-      vec3 ray = reflect(-v, n);
-      float warm = reflection(ray, vec3(-.82,.68,-.34), vec3(.70,.76,.06), vec2(.71,.032));
-      float broad = reflection(ray, vec3(-.75,.75,-.24), vec3(.72,.72,.10), vec2(.55,.131));
-      float cool = reflection(ray, vec3(.83,.49,-.27), vec3(-.36,.9,.01), vec2(.65,.042));
-      float top = reflection(ray, vec3(.23,1.0,-.57), vec3(1.0,-.12,.0), vec2(.55,.059));
-      float studio = glint(rimNormal.xy, vec2(-.622,.657), vec2(.79,.61), vec2(.21,.013));
-      float studioBleed = glint(rimNormal.xy, vec2(-.622,.657), vec2(.79,.61), vec2(.266,.043));
-      float studioEcho = glint(rimNormal.xy, vec2(-.685,.634), vec2(.76,.65), vec2(.15,.007));
-      float side = glint(rimNormal.xy, vec2(.86,.354), vec2(-.35,.96), vec2(.133,.012));
-      float low = reflection(ray, vec3(.5,-.48,-.84), vec3(.92,.43,.0), vec2(.47,.043));
+      float edge = 1.0 - clamp(rimNormal.z, 0.0, 1.0);
+      float rim = pow(edge, 7.0);
+      float hairline = pow(edge, 22.0);
+      float studio = glint(rimNormal.xy, vec2(-.69,.635), vec2(.69,.73), vec2(.16,.014));
+      float bleed = glint(rimNormal.xy, vec2(-.69,.635), vec2(.69,.73), vec2(.21,.042));
+      float side = glint(rimNormal.xy, vec2(.886,.359), vec2(-.36,.94), vec2(.16,.014));
       float warmEdge = smoothstep(-.14, .78, -rimNormal.x + .3 * rimNormal.y);
       float rimVariation = .57 + .43 * pow(abs(rimNormal.x * .70 - rimNormal.y * .5), .6);
       vec3 tint = mix(vec3(.47,.66,.92), vec3(.96,.69,.48), warmEdge * .78);
-      vec3 color = tint * (.013 + rim * .27 * rimVariation + hairline * .30)
-        + vec3(1.0,.72,.44) * (warm * .28 + broad * .13 + low * .24 + studio * .71 + studioEcho * .32 + studioBleed * .37)
-        + vec3(.72,.86,1.0) * (cool * .22 + top * .24 + side * .45);
-      float alpha = .015 + rim * .25 * rimVariation + hairline * .53
-        + warm * .35 + broad * .16 + cool * .29 + top * .29 + low * .25
-        + studio * .80 + studioEcho * .36 + studioBleed * .37 + side * .53;
+      vec3 color = tint * (.005 + rim * .37 * rimVariation + hairline * .39)
+        + vec3(1.0,.72,.44) * (studio * .49 + bleed * .16)
+        + vec3(.72,.86,1.0) * (side * .31);
+      float alpha = .006 + rim * .36 * rimVariation + hairline * .55
+        + studio * .58 + bleed * .19 + side * .38;
+
+      if (wetness > .0 && (abs(rimNormal.x) > .48 || rimNormal.y > .55)) {
+        vec2 tiles = shellUv * vec2(63.0, 23.0);
+        vec2 cell = floor(tiles);
+        float seed = hash(cell);
+        vec2 offset = fract(tiles) - vec2(.27 + hash(cell + 9.0) * .45, .25 + hash(cell + 14.0) * .43);
+        float drop = length(offset / vec2(.132, .16 + seed * .054));
+        float crescent = (1.0 - smoothstep(.91, 1.16, drop)) * smoothstep(.39, .79, drop) * (1.0 - smoothstep(-.045, .08, offset.y));
+        float runnel = (1.0 - smoothstep(.015, .035, abs(offset.x))) * smoothstep(-.27, -.15, offset.y)
+          * (1.0 - smoothstep(-.16, -.07, offset.y));
+        float water = (crescent * .69 + runnel * .18) * step(seed, wetness * .33) * smoothstep(.48, .84, max(abs(rimNormal.x), rimNormal.y));
+        color += vec3(.58,.76,.92) * water;
+        alpha += water * .76;
+      }
 
       gl_FragColor = vec4(color / max(.05, alpha), min(.91, alpha));
       #include <colorspace_fragment>
@@ -353,6 +355,9 @@ export function Plinth() {
   )
 }
 
-export function Glass() {
+export function Glass({ level }: { level: WeatherLevel }) {
+  useLayoutEffect(() => {
+    glass.uniforms.wetness.value = [0, .3, .57, .82, 1][level]
+  }, [level])
   return <mesh position={[0, globeCenter, 0]} geometry={shellGeometry} material={glass} renderOrder={6} />
 }

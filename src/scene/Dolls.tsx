@@ -1,15 +1,20 @@
-import { CatmullRomCurve3, Quaternion, SphereGeometry, Vector3 } from 'three'
-import { Button, Contact, Cushion, Disk, Puff, Seams, cutout, oval, roundedPath, type Point } from './geometry'
+import { CatmullRomCurve3, Quaternion, Shape, ShapeGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three'
+import { Button, Contact, Cushion, Puff, Seams, Stuffed, cutout, oval, roundedPath, stuffedDepth, stuffedPanel, type FabricPoint, type Point } from './geometry'
 import { cloth, palette as c } from './textiles'
-import { floorY } from './Village'
+import { floorY } from './staging'
+import { OpeningUmbrella } from './Umbrella'
+import { StaticCloth } from './StaticCloth'
+import type { Payoff, WeatherLevel } from '../weather'
 
-type DollName = 'optimist' | 'prepared' | 'frustrated'
+export type DollName = 'optimist' | 'prepared' | 'frustrated'
 const skin = cloth('#e6b78e', 'linen')
 const mitten = cloth('#d5af8b', 'knit')
 const boot = cloth('#624438', 'cord')
 const sole = cloth('#3c2d29', 'linen')
 const darkThread = '#4d2d30'
-const hatGeometry = new SphereGeometry(1, 32, 18, 0, Math.PI * 2, 0, Math.PI * .53)
+const headSize: Point = [.269, .278, .238]
+const hatGeometry = new SphereGeometry(1, 32, 18, 0, Math.PI * 2, 0, Math.PI * .55)
+const hatBandGeometry = new TorusGeometry(.243, .038, 12, 48)
 
 const outfits = {
   optimist: { coat: '#963449', scarf: c.cream, hat: '#a44652', pants: '#b98c66', hair: '#865233' },
@@ -17,84 +22,176 @@ const outfits = {
   frustrated: { coat: '#50694b', scarf: '#a04450', hat: '#ac6a59', pants: '#95684e', hair: '#775647' },
 }
 
-function facialPoint(x: number, y: number, offset = 0): Point {
-  const distance = (x / .269) ** 2 + (y / .278) ** 2
-  return [x, y, .238 * Math.sqrt(Math.max(.09, 1 - distance)) + .013 + offset]
+function facialPoint(x: number, y: number, lift = .007): Point {
+  const [width, height, depth] = headSize
+  const distance = (x / width) ** 2 + (y / height) ** 2
+  return [x, y, depth * Math.sqrt(Math.max(0, 1 - distance)) + lift]
 }
 
-function faceLine(points: [number, number][], offset = 0) {
-  return points.map(([x, y]) => facialPoint(x, y, offset))
+function faceLine(points: FabricPoint[], lift = .007) {
+  return points.map(([x, y]) => facialPoint(x, y, lift))
 }
 
-function Face({ name }: { name: DollName }) {
-  const eyes: Point[][] = []
-  const eyebrows: Point[][] = []
-  const blush: Point[][] = []
-  for (const side of [-1, 1]) {
-    const x = side * .094
-    const y = name === 'optimist' ? .052 : .035
-    const eye: [number, number][] = name === 'optimist'
-      ? [[x - .033, y - .006], [x - .016, y + .019], [x + .009, y + .022], [x + .028, y + .006]]
-      : [[x - .028, y + side * .010], [x + .024, y - side * .002]]
-    eyes.push(faceLine(eye))
-    eyebrows.push(faceLine(name === 'frustrated'
-      ? [[x - .038, .101 + side * .019], [x + .038, .101 - side * .019]]
-      : [[x - .036, .099], [x - .013, .112], [x + .019, name === 'prepared' && side === 1 ? .122 : .109]]))
-    for (let i = 0; i < 4; i++) {
-      const cheek = side * .154 + (i - 1.4) * .016
-      blush.push(faceLine([[cheek - .007, -.043], [cheek + .001, -.016]]))
-    }
+const expressions: Record<DollName, { eyes: [FabricPoint, FabricPoint]; brows: FabricPoint[][] }> = {
+  optimist: {
+    eyes: [[-.103, .055], [.101, .058]],
+    brows: [
+      [[-.151, .113], [-.127, .133], [-.103, .139], [-.074, .132]],
+      [[.069, .129], [.098, .141], [.126, .138], [.149, .124]],
+    ],
+  },
+  prepared: {
+    eyes: [[-.106, .044], [.101, .057]],
+    brows: [
+      [[-.151, .105], [-.126, .114], [-.101, .115], [-.074, .123]],
+      [[.066, .126], [.088, .141], [.110, .144], [.139, .136]],
+    ],
+  },
+  frustrated: {
+    eyes: [[-.100, .044], [.103, .043]],
+    brows: [
+      [[-.154, .153], [-.125, .151], [-.097, .142], [-.072, .131]],
+      [[.074, .131], [.098, .137], [.125, .147], [.151, .147]],
+    ],
+  },
+}
+
+function embroideredMouth(shape: Shape) {
+  const geometry = new ShapeGeometry(shape, 18)
+  const positions = geometry.attributes.position
+  const uvs = geometry.attributes.uv
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i)
+    const y = positions.getY(i)
+    positions.setZ(i, facialPoint(x, y, .010)[2])
+    uvs.setXY(i, (x + .08) / .16, (y + .145) / .1)
   }
-  const mouth = name === 'optimist'
-    ? faceLine([[-.064, -.063], [-.047, -.084], [-.024, -.109], [.002, -.118], [.032, -.105], [.064, -.066], [.026, -.079], [-.024, -.081], [-.064, -.063]])
-    : name === 'prepared'
-      ? faceLine([[-.021, -.088], [-.014, -.111], [.01, -.116], [.026, -.096], [.019, -.075], [-.005, -.07], [-.021, -.088]])
-      : faceLine([[-.043, -.111], [-.023, -.087], [.004, -.085], [.037, -.102]])
-  const glasses: Point[][] = [-1, 1].map((side) => (
-    oval(.105, .084, 0, 26).map(([x, y]): Point => {
-      const cheek = x + side * .111
-      return [cheek, y + .019, .252 - Math.abs(cheek) * .12]
-    })
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+const smilePatch = embroideredMouth(new Shape().moveTo(-.071, -.068)
+  .quadraticCurveTo(0, -.090, .067, -.060).quadraticCurveTo(.018, -.171, -.071, -.068))
+const oPatch = embroideredMouth(new Shape().absellipse(.012, -.098, .023, .027, 0, Math.PI * 2, false, -.24))
+
+const complaintPatch = embroideredMouth(new Shape().moveTo(-.050, -.102)
+  .quadraticCurveTo(.003, -.059, .050, -.089).quadraticCurveTo(.022, -.148, -.050, -.102))
+
+function Face({ name, level, payoff }: { name: DollName; level: WeatherLevel; payoff: Payoff }) {
+  const { eyes, brows } = expressions[name]
+  const frustrated = name === 'frustrated'
+  const hopeful = name === 'optimist' && (level === 0 || payoff === 'flake')
+  const worried = name === 'optimist' && (level === 1 || level === 2)
+  const disappointed = name === 'optimist' && level >= 3 && !hopeful
+  const curious = name === 'prepared' && level < 2
+  const resigned = name === 'prepared' && level === 4
+  const complaining = frustrated && level >= 3
+  const squint = frustrated || resigned || disappointed
+  const raisedBrows = worried || disappointed
+    ? [[[-.153, .108], [-.122, .120], [-.093, .133], [-.063, .145]],
+      [[.065, .145], [.095, .134], [.127, .124], [.155, .107]]] as FabricPoint[][]
+    : complaining
+      ? [[[-.151, .154], [-.115, .150], [-.080, .130], [-.062, .126]],
+        [[.064, .126], [.090, .131], [.127, .148], [.155, .150]]] as FabricPoint[][]
+      : brows
+  const lashes = eyes.map(([x, y], i) => {
+    const side = i === 0 ? -1 : 1
+    if (squint) {
+      return faceLine([[x + side * .034, y + .013], [x + side * .007, y + .002], [x - side * .028, y - .002]], .022)
+    }
+    return faceLine([[x + side * .030, y + .014], [x + side * .021, y + .028], [x, y + .035]], .016)
+  })
+  const cheekStitches = [-1, 1].flatMap((side) => (
+    [-1, 0, 1].map((i) => faceLine([
+      [side * .169 + i * .013 - .005, -.081],
+      [side * .169 + i * .013 + .004, -.064 + (1 - Math.abs(i)) * .003],
+    ], .014))
   ))
+  const frames = [-1, 1].map((side) => (
+    oval(.095, .081, 0, 36).map(([x, y]): Point => facialPoint(x + side * .116, y + .036, .032))
+  ))
+  const browColor = name === 'optimist' ? '#834d35' : '#6a4033'
   return (
     <>
-      <Seams paths={eyes} color={darkThread} radius={.010} dash={0} />
-      <Seams paths={eyebrows} color="#764c3b" radius={.008} dash={0} />
-      <Seams paths={blush} color="#be6666" radius={.0054} dash={0} />
-      <Seams paths={[mouth]} color="#6d333b" radius={name === 'frustrated' ? .0085 : .011} dash={0} />
-      {name === 'optimist' && <Puff p={facialPoint(.004, -.105, .012)} s={[.025, .009, .006]} material={cloth('#c37174')} />}
-      {name === 'prepared' && [-1, 1].map((side) => (
-        <Puff key={side} p={facialPoint(side * .094, .033)} s={[.012, .021, .011]} material={cloth(darkThread)} />
+      <group name={`${name}-eyes`} position={[0, .052, 0]}>
+        <group position={[0, -.052, 0]}>
+          {eyes.map(([x, y], i) => (
+            <Puff key={x} p={facialPoint(x, y + (squint ? -.008 : .005), .009)}
+              r={[0, Math.sign(x) * .25, squint ? (i ? .13 : -.15) : (i ? -.10 : .12)]}
+              s={squint ? [.026, .014, .012] : [.024, i === 0 && name === 'prepared' ? .033 : .038, .015]}
+              material={cloth(darkThread, 'felt')} />
+          ))}
+          <Seams paths={lashes} color={darkThread} radius={squint ? .008 : .009} dash={0} />
+          {!squint && <Seams paths={eyes.map(([x, y]) => faceLine([[x - .009, y + .009], [x - .006, y + .021]], .025))}
+            color="#9e7969" radius={.004} dash={0} />}
+        </group>
+      </group>
+      <Seams paths={raisedBrows.map((brow) => faceLine(brow, .011))} color={browColor} radius={frustrated ? .010 : .009} dash={0} />
+      {[-1, 1].map((side) => (
+        <Puff key={side} p={facialPoint(side * .169, -.073, -.002)}
+          r={[-.20, side * .56, side * .07]} s={[.038, .019, .010]} material={cloth('#ce8e7d', 'felt')} />
       ))}
-      <Puff p={facialPoint(0, -.023)} s={[.032, .024, .028]} material={skin} />
-      {name === 'frustrated' && <Seams paths={[...glasses, [[-.012, .032, .254], [0, .043, .265], [.012, .032, .254]],
-        [[-.213, .045, .228], [-.254, .054, .137]], [[.213, .045, .228], [.254, .054, .137]]]}
-        color="#613f37" radius={.012} dash={0} />}
+      <Seams paths={cheekStitches} color="#b86d67" radius={.0044} dash={0} />
+      {hopeful && <>
+        <mesh geometry={smilePatch} material={cloth('#6d343b', 'felt')} />
+        <Seams paths={[faceLine([[-.073, -.067], [-.034, -.079], [.006, -.080], [.043, -.073], [.069, -.060]], .015)]}
+          color="#73363b" radius={.007} dash={0} />
+        <Seams paths={[faceLine([[-.022, -.115], [.001, -.112], [.024, -.106]], .016)]}
+          color="#be7175" radius={.009} dash={0} />
+      </>}
+      {(curious || worried) && <>
+        <mesh geometry={oPatch} material={cloth('#6d343b', 'felt')} />
+        <Seams paths={[oval(.023, .026, 0, 18, [.012, -.098, 0]).map(([x, y]) => facialPoint(x, y, .011))]}
+          color="#8b4950" radius={.0045} dash={0} />
+      </>}
+      {complaining && <mesh geometry={complaintPatch} material={cloth('#753c43', 'felt')} />}
+      {((frustrated && !complaining) || disappointed) && <Seams paths={[faceLine([
+        [-.052, -.109], [-.028, -.093], [-.004, -.091], [.024, -.099], [.044, -.112],
+      ], .010)]} color="#784149" radius={.0085} dash={0} />}
+      {name === 'prepared' && level >= 2 && <Seams paths={[faceLine([
+        [-.035, -.100], [-.007, -.104], [.019, -.101], [.037, resigned ? -.105 : -.092],
+      ], .011)]} color="#784149" radius={.0075} dash={0} />}
+      <Puff p={facialPoint(0, -.026, .004)} s={[.036, .023, .023]} material={skin} />
+      {frustrated && <Seams paths={[
+        ...frames,
+        faceLine([[-.023, .036], [0, .051], [.023, .036]], .032),
+        [facialPoint(-.207, .057, .03), [-.242, .067, .146], [-.265, .070, .071]],
+        [facialPoint(.207, .057, .03), [.242, .067, .146], [.265, .070, .071]],
+      ]} color="#604034" radius={.0095} dash={0} />}
     </>
   )
 }
 
 function Hair({ name }: { name: DollName }) {
   const hair = cloth(outfits[name].hair, 'cord')
-  const strands = Array.from({ length: 7 }, (_, i) => {
-    const x = -.181 + i * .053
-    const y = .16 - Math.abs(x) * .29
-    return { x, y, angle: -.59 + i * .14 }
-  })
+  const long = name === 'optimist'
+  const fringe: [Point, Point, Point][] = name === 'prepared' ? [
+    [[-.163, .141, .143], [.050, .068, .043], [0, -.18, -.60]],
+    [[-.081, .188, .156], [.055, .055, .034], [0, -.08, -.74]],
+    [[.021, .196, .157], [.056, .051, .033], [0, .05, -.34]],
+    [[.155, .179, .141], [.065, .047, .040], [0, .22, .44]],
+  ] : [
+    [[-.171, .171, .130], [.060, .061, .047], [0, -.25, -.52]],
+    [[-.084, .197, .151], [.065, .055, .041], [0, -.11, -.45]],
+    [[.047, .199, .157], [.077, .055, .039], [0, .06, .31]],
+    [[.169, .161, .136], [.067, .054, .052], [0, .29, .49]],
+  ]
   return (
     <>
-      <Puff p={[0, .041, -.083]} s={[.286, .276, .188]} material={hair} />
-      {strands.map(({ x, y, angle }, i) => (
-        <Puff key={x} p={[x, y, .171 - Math.abs(x) * .28]} r={[0, 0, angle]}
-          s={[.055, .089 + i % 2 * .012, .036]} material={hair} />
-      ))}
+      <Puff p={[0, .039, -.092]} s={[.279, .260, .180]} material={hair} />
+      {fringe.map(([p, s, r]) => <Puff key={p[0]} p={p} s={s} r={r} material={hair} />)}
       {[-1, 1].map((side) => (
-        <group key={side} position={[side * .204, -.042, .145]} rotation={[0, 0, side * .22]}>
-          {Array.from({ length: name === 'optimist' ? 6 : 3 }, (_, i) => (
-            <Puff key={i} p={[.022 * (i % 2 ? -1 : 1), .067 - i * .060, 0]}
-              r={[0, 0, (i % 2 ? -.53 : .49)]} s={[.054 - i * .002, .071, .045]} material={hair} />
-          ))}
-          {name === 'optimist' && <Button p={[0, -.225, .039]} size={.035} color="#b45c4f" />}
+        <group key={side} position={[side * .229, long ? -.018 : .049, long ? .112 : .100]}
+          rotation={[0, side * .23, -side * (long ? .16 : .075)]}>
+          <group name={`${name}-yarn-${side < 0 ? 'left' : 'right'}`}>
+            <StaticCloth>
+              {Array.from({ length: long ? 7 : name === 'prepared' ? 3 : 2 }, (_, i) => (
+                <Puff key={i} p={[.019 * (i % 2 ? -1 : 1), .057 - i * (long ? .053 : .059), -.004 * i]}
+                  r={[0, 0, i % 2 ? -.55 : .50]} s={[.056 - i * .004, .065 - i * .002, .046]} material={hair} />
+              ))}
+              {long && <Button p={[0, -.251, .032]} size={.030} color="#b45c4f" />}
+            </StaticCloth>
+          </group>
         </group>
       ))}
     </>
@@ -105,62 +202,101 @@ function Beanie({ name }: { name: DollName }) {
   const hat = cloth(outfits[name].hat, 'knit')
   const band = cloth(name === 'frustrated' ? '#ddbe96' : outfits[name].hat, 'cord')
   const pom = cloth(name === 'frustrated' ? '#be8776' : '#e0c6a5', 'knit')
-  const tilt = name === 'optimist' ? .24 : name === 'frustrated' ? -.13 : -.06
+  const tilt = name === 'optimist' ? .103 : name === 'frustrated' ? -.067 : -.025
+  const crownY = name === 'frustrated' ? .211 : .197
+  const pomScale = name === 'optimist' ? 1.17 : name === 'prepared' ? .67 : .88
   return (
-    <group rotation={[0, 0, tilt]}>
-      <mesh geometry={hatGeometry} position={[0, .122, -.032]} scale={[.287, .258, .254]} material={hat} />
-      <Disk p={[0, .115, -.031]} s={[.293, .086, .257]} material={band} />
-      <Seams paths={[Array.from({ length: 20 }, (_, i): Point => {
-        const a = -.08 + i * Math.PI / 19
-        return [.288 * Math.cos(a), .102, .265 * Math.sin(a) - .025]
-      })]} color={name === 'frustrated' ? '#a98464' : '#dfad79'} radius={.008} dash={.029} gap={.027} />
-      <Puff p={[-.034, .365, -.047]} s={[.10, .103, .092]} material={pom} />
-      {Array.from({ length: 9 }, (_, i) => {
-        const angle = i * Math.PI * 2 / 9
-        return <Puff key={i} p={[-.034 + .07 * Math.cos(angle), .365 + .068 * Math.sin(angle), -.01 + (i % 2) * .007]}
-          s={[.043, .042, .047]} material={pom} />
-      })}
-      {name === 'optimist' && <Button p={[-.218, .137, .145]} size={.054} />}
+    <group rotation={[0, 0, tilt]} position={[0, crownY, -.027]}>
+      <mesh geometry={hatGeometry} position={[0, .01, -.010]} scale={[.283, .179, .248]} material={hat} />
+      <mesh geometry={hatBandGeometry} rotation={[-Math.PI / 2, 0, 0]} scale={[1.02, .937, 1.10]} material={band} />
+      <Seams paths={[Array.from({ length: 27 }, (_, i): Point => {
+        const a = -.04 + i * Math.PI / 26
+        return [.279 * Math.cos(a), -.015, .258 * Math.sin(a) + .001]
+      })]} color={name === 'frustrated' ? '#ad8868' : '#db9d70'} radius={.0068} dash={.025} gap={.028} />
+      <group position={[name === 'optimist' ? -.084 : -.039, .182, -.045]} scale={pomScale}>
+        <StaticCloth>
+          <Puff s={[.083, .076, .081]} material={pom} />
+          {Array.from({ length: 7 }, (_, i) => {
+            const angle = i * Math.PI * 2 / 7
+            return <Puff key={i} p={[.057 * Math.cos(angle), .052 * Math.sin(angle), .022 + (i % 2) * .010]}
+              s={[.033, .0335, .041]} material={pom} />
+          })}
+        </StaticCloth>
+      </group>
+      {name === 'optimist' && <Button p={[-.196, .006, .191]} size={.043} />}
     </group>
   )
 }
 
-function Arm({ shoulder, hand, name, side }: { shoulder: Point; hand: Point; name: DollName; side: string }) {
+function Sleeve({ from, to, width, material }: {
+  from: Vector3; to: Vector3; width: number; material: ReturnType<typeof cloth>
+}) {
+  const direction = to.clone().sub(from)
+  const length = direction.length()
+  const rotation = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), direction.normalize())
+  return (
+    <group position={from.clone().lerp(to, .5)} quaternion={rotation}>
+      <Puff s={[width, length * .70, width * .91]} material={material} />
+    </group>
+  )
+}
+
+function Arm({ shoulder, hand, name, side }: { shoulder: Point; hand: Point; name: DollName; side: 'left' | 'right' }) {
   const relative = new Vector3(...hand).sub(new Vector3(...shoulder))
   const length = relative.length()
   const rotation = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), relative.normalize())
   const sleeve = cloth(outfits[name].coat, name === 'frustrated' ? 'knit' : name === 'optimist' ? 'plaid' : 'cord')
+  const bend = new Vector3(side === 'left' ? -.033 : .034, length * .46, -.019)
+  const wrist = new Vector3(0, length * .83, 0)
+  const thumb = side === 'left' ? .040 : -.040
   return (
-    <group name={`${name}-${side}-arm`} position={shoulder} quaternion={rotation}>
-      <Puff p={[0, length * .43, 0]} s={[.104, length * .58, .101]} material={sleeve} />
-      <Puff p={[0, length * .84, 0]} s={[.103, .061, .10]} material={cloth(outfits[name].coat, 'knit')} />
-      <Puff p={[0, length, .008]} s={[.082, .088, .075]} material={mitten} />
-      <Puff p={[.052, length - .014, .023]} s={[.036, .044, .047]} material={mitten} />
-      <Seams paths={[[[-.067, length * .81, .071], [0, length * .82, .105],
-        [.066, length * .81, .07]]]} color="#dabc94" radius={.007} dash={.019} gap={.018} />
-    </group>
-  )
-}
-
-function Scarf({ name }: { name: DollName }) {
-  const scarf = cloth(outfits[name].scarf, name === 'frustrated' ? 'plaid' : 'knit')
-  return (
-    <group position={[0, .923, .011]}>
-      <Puff p={[0, .034, 0]} s={[.256, .088, .224]} material={scarf} />
-      <Puff p={[.005, -.023, .02]} s={[.244, .065, .217]} material={scarf} />
-      <group position={[.142, -.092, .215]} rotation={[.013, .03, .28]}>
-        <Cushion p={[0, -.096, 0]} s={[.131, .30, .076]} material={scarf} />
-        <Seams paths={Array.from({ length: 6 }, (_, i) => {
-          const x = -.053 + i * .021
-          return [[x, -.222, .018], [x + .005, -.271 - i % 2 * .015, .018]]
-        })} radius={.008} color={outfits[name].scarf} dash={0} />
+    <group name={`${name}-${side}-arm`} position={shoulder} userData={{ hand }}>
+      <group quaternion={rotation}>
+        <StaticCloth>
+          <Sleeve from={new Vector3(0, -.034, 0)} to={bend} width={.101} material={sleeve} />
+          <Sleeve from={bend} to={wrist} width={.087} material={sleeve} />
+          <Puff p={[0, wrist.y, .001]} s={[.087, .041, .077]} material={cloth(outfits[name].coat, 'knit')} />
+          <Puff p={[0, length, .010]} s={[.068, .067, .062]} material={mitten} />
+          <Puff p={[thumb, length - .011, .033]} r={[0, 0, -Math.sign(thumb) * .42]} s={[.028, .037, .030]} material={mitten} />
+          <Seams paths={[[[-.062, wrist.y + .004, .057], [0, wrist.y + .007, .079], [.062, wrist.y + .004, .057]]]}
+            color="#dabc94" radius={.006} dash={.018} gap={.016} />
+        </StaticCloth>
       </group>
     </group>
   )
 }
 
+const scarfTail = stuffedPanel([
+  [-.053, .008], [.050, .019], [.039, -.087], [.056, -.174], [.092, -.272], [.068, -.318],
+  [-.022, -.324], [-.066, -.280], [-.084, -.171], [-.076, -.069],
+], [-.005, -.151], .031, 36)
+
+function Scarf({ name }: { name: DollName }) {
+  const scarf = cloth(outfits[name].scarf, name === 'frustrated' ? 'plaid' : 'knit')
+  const angle = name === 'optimist' ? .55 : name === 'prepared' ? .24 : .37
+  const stitch = name === 'optimist' ? '#b9a389' : name === 'prepared' ? '#72809a' : '#c48a7a'
+  return (
+    <group position={[0, .907, .015]}>
+      <Puff p={[0, .039, -.004]} r={[.1, 0, -.10]} s={[.251, .078, .225]} material={scarf} />
+      <Puff p={[.012, -.012, .014]} r={[0, 0, .12]} s={[.241, .063, .216]} material={scarf} />
+      <group position={[name === 'frustrated' ? .197 : .133, -.030, .166]} rotation={[-.15, -.39, angle]}
+        scale={[name === 'frustrated' ? .82 : .96, name === 'prepared' ? .83 : 1, 1]}>
+        <group name={`${name}-scarf`}>
+          <mesh geometry={scarfTail.geometry} material={scarf} />
+          <Seams paths={[scarfTail.seam(.90, .004)]} color={stitch} radius={.0052} dash={.020} gap={.017} />
+          <Seams paths={Array.from({ length: 6 }, (_, i): Point[] => {
+            const x = -.021 + i * .015
+            return [[x, -.308 + (i - 2.5) ** 2 * .002, .010], [x + .014, -.354 + (i - 2.5) ** 2 * .002, .017]]
+          })} radius={.006} color={outfits[name].scarf} dash={0} />
+        </group>
+      </group>
+      <Puff p={[.135, -.008, .188]} r={[0, -.25, -.26]} s={[.075, .062, .037]} material={scarf} />
+    </group>
+  )
+}
+
 const foldedPanels = ['#96414c', '#cb9855', '#52718c', '#b87c61', '#923441']
-const umbrellaOutline: [number, number][] = [[-.084, .23], [-.032, .62], [0, .79], [.033, .62], [.081, .17], [.017, .208], [-.018, .178]]
+const umbrellaOutline: FabricPoint[] = [[-.084, .23], [-.032, .62], [0, .79], [.033, .62], [.081, .17], [.017, .208], [-.018, .178]]
 
 function FoldedUmbrella() {
   const handle = new CatmullRomCurve3([
@@ -168,7 +304,7 @@ function FoldedUmbrella() {
     new Vector3(.080, -.139, 0), new Vector3(.108, -.078, 0), new Vector3(.102, -.04, 0),
   ])
   return (
-    <group name="folded-umbrella" position={[.31, .48, .385]} rotation={[.07, .11, -.34]}>
+    <group name="folded-umbrella" position={[.266, .315, .388]} rotation={[.07, .11, -.24]} scale={[1, .94, 1]}>
       <Seams paths={[handle.getPoints(16).map((p): Point => [p.x, p.y, p.z]), [[0, -.08, 0], [0, .86, 0]]]}
         color="#b18a69" radius={.018} dash={0} />
       {foldedPanels.map((color, i) => (
@@ -188,59 +324,76 @@ function FoldedUmbrella() {
   )
 }
 
-function Doll({ name, p, turn, scale }: { name: DollName; p: Point; turn: number; scale: number }) {
+const coatSize: Point = [.242, .271, .192]
+const coatY = .591
+const coatEdge = roundedPath(.372, .425, .075, 0).map(([x, y]): Point => [x, y + coatY,
+  coatSize[2] * stuffedDepth(x / coatSize[0], y / coatSize[1]) + .008])
+
+function Doll({ name, p, turn, scale, level, payoff }: { name: DollName; p: Point; turn: number; scale: number; level: WeatherLevel; payoff: Payoff }) {
   const outfit = outfits[name]
   const jacket = cloth(outfit.coat, name === 'optimist' ? 'plaid' : name === 'prepared' ? 'cord' : 'knit')
   const pants = cloth(outfit.pants, 'cord')
   const arms: [Point, Point][] = name === 'optimist'
-    ? [[[-.204, .823, .032], [-.50, .99, .085]], [[.199, .82, .053], [.455, 1.03, .127]]]
+    ? [[[-.179, .768, .035], [-.435, .940, .084]], [[.182, .779, .035], [.404, .987, .102]]]
     : name === 'prepared'
-      ? [[[-.218, .837, .061], [.033, .657, .291]], [[.214, .822, .073], [.365, .681, .389]]]
-      : [[[-.203, .805, .067], [.077, .669, .282]], [[.201, .795, .076], [-.086, .623, .337]]]
+      ? [[[-.185, .775, .062], [.016, .664, .264]], [[.200, .760, .101], [.347, .670, .397]]]
+      : [[[-.181, .763, .079], [.099, .683, .265]], [[.186, .765, .095], [-.101, .625, .306]]]
   return (
     <group name={name} position={p} rotation={[0, turn, 0]} scale={scale}>
-      <Contact p={[0, .008, .04]} s={[.99, .69]} />
-      {[-1, 1].map((side) => (
-        <group key={side} position={[side * .144, 0, 0]} rotation={[0, side * .082, side * .054]}>
-          <Cushion p={[0, .227, .011]} s={[.205, .322, .255]} material={pants} />
-          <Cushion p={[0, .151, .028]} s={[.213, .085, .237]} material={pants} />
-          <Puff p={[0, .091, .064]} s={[.129, .087, .181]} material={boot} />
-          <Cushion p={[0, .037, .064]} s={[.244, .053, .316]} material={sole} />
-          <Seams paths={[[[-.069, .114, .174], [.067, .136, .17]], [[-.062, .135, .172], [.069, .111, .17]],
-            [[-.081, .186, .138], [-.081, .355, .139]]]} color="#d2a674" radius={.007} dash={.06} gap={.016} />
+      <Contact p={[0, .017, -.017]} s={[.98, .75]} />
+      <group name={`${name}-pose`}>
+        {[-1, 1].map((side) => (
+          <group key={side} name={`${name}-${side < 0 ? 'left' : 'right'}-leg`} position={[side * .131, 0, side * -.019]}
+            rotation={[0, side * .128, side * .055]}>
+            <Contact p={[0, .020, .068]} s={[.46, .48]} />
+            <Stuffed p={[0, .241, .010]} s={[.102, .149, .109]} material={pants} />
+            <Puff p={[0, .153, .024]} s={[.103, .044, .107]} material={pants} />
+            <Stuffed p={[0, .085, .067]} s={[.115, .067, .149]} material={boot} />
+            <Stuffed p={[0, .039, .068]} s={[.118, .026, .152]} material={sole} />
+            <Seams paths={[[[-.054, .105, .194], [.052, .121, .181]], [[-.048, .120, .181], [.053, .108, .191]],
+              [[-.072, .186, .105], [-.074, .288, .108]]]} color="#d2a674" radius={.006} dash={.043} gap={.019} />
+          </group>
+        ))}
+        <group name={`${name}-breath`} position={[0, .359, 0]}>
+          <group position={[0, -.359, 0]}>
+            <Stuffed p={[0, coatY, .001]} s={coatSize} material={jacket} />
+            <Stuffed p={[0, .385, .003]} s={[.239, .058, .183]} material={cloth(outfit.coat, 'knit')} />
+            <Seams paths={[coatEdge, [[-.019, .386, .177], [-.019, .471, .193], [-.019, .636, .198], [-.019, .781, .173]]]}
+              color="#e5bf8c" radius={.0075} dash={.028} gap={.026} />
+            {name !== 'frustrated' && <group position={[-.122, .472, .196]} rotation={[0, 0, -.12]}>
+              <Stuffed s={[.062, .057, .020]} material={cloth(name === 'optimist' ? '#cfab83' : '#9f5b3d', 'plaid')} />
+              <Seams paths={[roundedPath(.103, .094, .021, .016)]} color="#e8c194" radius={.0055} dash={.017} gap={.012} />
+            </group>}
+            {[.458, .574, .692].map((y) => <Button key={y} p={[.048, y, .205]} size={.035} />)}
+            {arms.map(([shoulder, hand], i) => <Arm key={i} shoulder={shoulder} hand={hand} name={name} side={i === 0 ? 'left' : 'right'} />)}
+            {name === 'prepared' && <><FoldedUmbrella /><OpeningUmbrella /></>}
+            {name === 'optimist' && <OpeningUmbrella name="optimist-umbrella" />}
+            <Scarf name={name} />
+            <group name={`${name}-head`} position={[0, .944, .031]}>
+              <group rotation={[name === 'optimist' ? -.175 : name === 'prepared' ? -.055 : .023,
+                name === 'prepared' ? -.080 : .018, name === 'optimist' ? -.105 : name === 'frustrated' ? -.063 : .093]}>
+                <group position={[0, .222, .018]} scale={1.12}>
+                  <Puff s={headSize} material={skin} />
+                  {[-1, 1].map((side) => <Puff key={side} p={[side * .242, -.044, .012]} s={[.041, .060, .049]} material={skin} />)}
+                  <Hair name={name} />
+                  <Face name={name} level={level} payoff={payoff} />
+                  <Beanie name={name} />
+                </group>
+              </group>
+            </group>
+          </group>
         </group>
-      ))}
-      <Cushion p={[0, .588, .001]} s={[.46, .553, .371]} material={jacket} />
-      <Cushion p={[0, .395, .006]} s={[.49, .139, .381]} material={cloth(outfit.coat, 'knit')} />
-      <Seams paths={[roundedPath(.425, .478, .09, .193).map(([x, y, z]) => [x, y + .584, z]),
-        [[-.019, .361, .204], [-.019, .803, .206]]]} color="#e5bf8c" radius={.008} dash={.029} gap={.025} />
-      {name !== 'frustrated' && <group position={[-.122, .472, .196]} rotation={[0, 0, -.12]}>
-        <Cushion s={[.123, .113, .04]} material={cloth(name === 'optimist' ? '#cfab83' : '#9f5b3d', 'plaid')} />
-        <Seams paths={[roundedPath(.103, .094, .021, .023)]} color="#e8c194" radius={.0055} dash={.017} gap={.012} />
-      </group>}
-      {[.458, .574, .692].map((y) => <Button key={y} p={[.048, y, .205]} size={.035} />)}
-      {arms.map(([shoulder, hand], i) => <Arm key={i} shoulder={shoulder} hand={hand} name={name} side={i === 0 ? 'left' : 'right'} />)}
-      {name === 'prepared' && <FoldedUmbrella />}
-      <Scarf name={name} />
-      <group name={`${name}-head`} position={[0, 1.155, .033]}
-        rotation={[name === 'optimist' ? -.19 : name === 'prepared' ? -.071 : .048,
-          name === 'prepared' ? -.083 : .018, name === 'optimist' ? -.11 : name === 'frustrated' ? -.075 : .075]}>
-        <Puff s={[.269, .278, .238]} material={skin} />
-        {[-1, 1].map((side) => <Puff key={side} p={[side * .251, -.028, .018]} s={[.041, .066, .058]} material={skin} />)}
-        <Hair name={name} />
-        <Face name={name} />
-        <Beanie name={name} />
       </group>
     </group>
   )
 }
 
-export function Dolls() {
+export function Dolls({ level, payoff }: { level: WeatherLevel; payoff: Payoff }) {
   return (
     <>
-      <Doll name="optimist" p={[-.83, floorY, 1.105]} turn={.08} scale={1.07} />
-      <Doll name="prepared" p={[.055, floorY, 1.23]} turn={-.028} scale={1.08} />
-      <Doll name="frustrated" p={[.952, floorY, .99]} turn={-.125} scale={1.055} />
+      <Doll name="optimist" p={[-.83, floorY, 1.105]} turn={.08} scale={1.065} level={level} payoff={payoff} />
+      <Doll name="prepared" p={[.055, floorY, 1.23]} turn={-.028} scale={1.087} level={level} payoff={payoff} />
+      <Doll name="frustrated" p={[.952, floorY, .99]} turn={-.125} scale={1.039} level={level} payoff={payoff} />
     </>
   )
 }
