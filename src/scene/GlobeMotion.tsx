@@ -179,16 +179,16 @@ function characterReaction(rig: Rig, timeline: Timeline, level: Experience['leve
         .to(optimist.left.rotation, armAim(optimist.left, [-.422, .744, .13]), .24)
         .to(optimist.right.rotation, armAim(optimist.right, [.431, .803, .14]), .24)
         .to(prepared.head.rotation, { x: -.11, z: -.04, y: .055 }, .16)
-        .to(prepared.right.rotation, armAim(prepared.right, [.188, .959, .355]), .19)
+        .to(prepared.right.rotation, armAim(prepared.right, [.16, 1.0, .35]), .19)
         .to(prepared.left.rotation, armAim(prepared.left, [.086, .859, .28]), .27)
         .to(frustrated.head.rotation, { x: .10, z: -.12, y: -.15 }, .30)
-      spreadUmbrella(timeline, rig.main, [.112, 1.94, .336], 1, .20, rig.folded)
+      spreadUmbrella(timeline, rig.main, [.112, 2.05, .336], 1, .20, rig.folded)
       break
     }
     case 3:
-      spreadUmbrella(timeline, rig.small, [-.27, 1.78, .29], .77, .14)
+      spreadUmbrella(timeline, rig.small, [-.36, 1.97, .30], .77, .14)
       timeline.to(optimist.head.rotation, { x: .155, y: .085, z: .11 }, .07)
-        .to(optimist.left.rotation, armAim(optimist.left, [-.225, .972, .281]), .10)
+        .to(optimist.left.rotation, armAim(optimist.left, [-.355, 1.10, .30]), .10)
         .to(optimist.right.rotation, armAim(optimist.right, [.322, .576, .124]), .15)
         .to(prepared.pose.scale, { y: .94, x: 1.015, z: 1.012 }, .13)
         .to(prepared.pose.rotation, { x: .10, z: -.035 }, .13)
@@ -205,7 +205,7 @@ function characterReaction(rig: Rig, timeline: Timeline, level: Experience['leve
       timeline.to(optimist.pose.scale, { y: .92, x: 1.018, z: 1.020 }, .18)
         .to(optimist.pose.rotation, { x: .059, z: -.045 + variant * .5 }, .18)
         .to(optimist.head.rotation, { x: .24, y: .055 + variant, z: .12 }, .22)
-        .to(optimist.left.rotation, armAim(optimist.left, [-.214, .965, .302]), .23)
+        .to(optimist.left.rotation, armAim(optimist.left, [-.355, 1.10, .30]), .23)
         .to(optimist.right.rotation, armAim(optimist.right, [.273, .493, .121]), .28)
         .to(prepared.head.rotation, { x: .15, y: -.07 - variant, z: -.09 }, .14)
         .to(prepared.pose.scale, { y: .929, x: 1.016, z: 1.012 }, .10)
@@ -403,7 +403,6 @@ export function GlobeMotion({ root, grip, experience, reducedMotion, onReady }: 
         .to(optimist.pose.rotation, { x: 0, z: .04 }, 0)
         .to(optimist.head.rotation, { x: -.36, y: .10, z: -.06 }, .02)
         .to(optimist.right.rotation, armAim(optimist.right, [.43, 1.08, .18]), .06)
-        .to(optimist.left.rotation, armAim(optimist.left, [-.44, 1.06, .18]), .10)
         .to(prepared.head.rotation, { x: -.38, y: -.16, z: .05 }, .15)
         .to(frustrated.head.rotation, { x: -.34, y: -.26, z: .10 }, .22)
         .to(cheers.current, { 0: .11, duration: .14, ease: 'power2.out' }, .30)
@@ -415,7 +414,6 @@ export function GlobeMotion({ root, grip, experience, reducedMotion, onReady }: 
         .to(frustrated.head.rotation, { x: -.06, y: -.08, duration: 1.4 }, 1.3)
     } else if (experience.payoff === 'drop') {
       timeline.to(optimist.head.rotation, { x: .05, y: .2, duration: .4 }, 0)
-        .to(optimist.left.rotation, armAim(optimist.left, [-.32, .70, .18]), .1)
         .to(prepared.head.rotation, { x: .05, duration: .4 }, .05)
         .to(frustrated.head.rotation, { x: .12, duration: .45 }, .08)
         .to(optimist.head.rotation, { x: .27, duration: .3 }, .55)
@@ -423,7 +421,6 @@ export function GlobeMotion({ root, grip, experience, reducedMotion, onReady }: 
         .to(frustrated.head.rotation, { x: .28, duration: .3 }, .6)
     } else {
       timeline.to(optimist.right.rotation, armAim(optimist.right, [.31, .56, .15]), .10)
-        .to(optimist.left.rotation, armAim(optimist.left, [-.30, .58, .14]), .12)
         .to(optimist.pose.scale, { y: .9, x: 1.02 }, .12)
         .to(optimist.head.rotation, { x: .32, y: 0, z: .08, duration: .5 }, .14)
         .to(prepared.head.rotation, { x: .2, y: .18, z: -.05, duration: .4 }, .3)

@@ -217,6 +217,7 @@ h1 em {
 .snowfall[data-emphasis='true'] span {
   color: #fff2d6;
   text-shadow: 0 0 12px #ffc48a, 0 0 2px #fff2d6;
+  transform-origin: 0 60%;
   animation: snowfall-emphasis .7s ease-out;
 }
 

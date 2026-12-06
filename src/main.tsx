@@ -167,8 +167,7 @@ function App() {
         </div>
         <div className="globe-actions">
           <button type="button" ref={shakeButton} className="shake-patch" aria-disabled={busy} onClick={() => shake()}
-            onKeyDown={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault() }}
-            title="Drag sideways to shake. Shift-drag to orbit.">Shake</button>
+            onKeyDown={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault() }} aria-describedby="orbit-help">Shake</button>
           <button type="button" className="sound-action" aria-label="Sound" aria-pressed={!muted} onClick={toggleSound}>Sound {muted ? 'off' : 'on'}</button>
           {experience.level === 4 && <button type="button" className="reset-action" onClick={reset}>Try again</button>}
         </div>

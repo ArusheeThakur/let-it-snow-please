@@ -103,7 +103,7 @@ export function MeltingFlake({ root, payoff, reducedMotion }: {
     } else if (payoff === 'drop') {
       // The melt: a drop swells at the canopy's crown, runs down the cloth and falls off the edge.
       const path = [0, .4, .72, 1].map((reach) => scene
-        ? inRoot(scene, umbrella, [runoff.x * .623 * reach, canopyHeight(reach) + .04, runoff.z * .623 * reach], fallbackApex)
+        ? inRoot(scene, umbrella, [runoff.x * .623 * reach, canopyHeight(reach) + .04 + (reach === 0 ? .05 : 0), runoff.z * .623 * reach + (reach === 0 ? .05 : 0)], fallbackApex)
         : new Vector3(...fallbackApex))
       const edge = path[path.length - 1]
       landing.current.set(edge.x - .03, floorY + .045, Math.min(edge.z + .04, 1.82))

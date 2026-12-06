@@ -110,7 +110,7 @@ function createStorm() {
     drop.vx = (tx - drop.x) / fall + preset.wind * (random() * .6 + .2)
     drop.vz = (tz - drop.z) / fall
     drop.length = .72 + random() * .60
-    drop.glint = .70 + random() * .30
+    drop.glint = .58 + random() * .42
     drop.delay = random() * delay
   }
 
@@ -150,6 +150,8 @@ function createStorm() {
       }
     }
     activeDrops = active
+    // A slow, uneven gust keeps the slant from looking mechanical.
+    const gust = (Math.sin(elapsed * .9) + Math.sin(elapsed * 2.3 + 1.1) * .5) * preset.wind * .35
 
     for (let i = 0; i < active; i++) {
       const drop = drops[i]
@@ -158,7 +160,7 @@ function createStorm() {
         continue
       }
       const speed = drop.speed * preset.speed
-      drop.x += drop.vx * delta
+      drop.x += (drop.vx + gust) * delta
       drop.y -= speed * delta
       drop.z += drop.vz * delta
 
@@ -184,7 +186,7 @@ function createStorm() {
 
       const length = preset.length * drop.length
       const dt = Math.min(length, drop.top - drop.y) / speed
-      const x = drop.x - drop.vx * dt
+      const x = drop.x - (drop.vx + gust) * dt
       const y = drop.y + speed * dt
       const z = drop.z - drop.vz * dt
       if (dt > .004 && inside(x, y, z)) {
@@ -272,14 +274,14 @@ const puddle = stuffedPanel([
   [-.365, .018], [-.329, -.112], [-.212, -.174], [-.074, -.154], [.081, -.182],
   [.259, -.145], [.361, -.047], [.344, .061], [.223, .133], [.082, .121], [-.029, .181], [-.245, .134],
 ], [0, 0], .007)
-const cast = cloth('#5a88b8', 'velvet').clone()
-cast.roughness = .26
-cast.emissive.set('#4a7cb4')
-cast.emissiveIntensity = .42
-const satin = cloth('#4f80b3', 'velvet').clone()
-satin.roughness = .22
-satin.emissive.set('#3f6fa6')
-satin.emissiveIntensity = .38
+const cast = cloth('#6189ad', 'velvet').clone()
+cast.roughness = .34
+cast.emissive.set('#45698f')
+cast.emissiveIntensity = .3
+const satin = cloth('#5a7e9f', 'velvet').clone()
+satin.roughness = .32
+satin.emissive.set('#3d5f80')
+satin.emissiveIntensity = .26
 const rippled = new RingGeometry(.911, 1, 36)
 
 // The shallow pond that spreads over the quilt by the fourth shake. Its outline wobbles like a hand-cut patch.
@@ -383,9 +385,9 @@ function Puddles({ level, reducedMotion }: { level: WeatherLevel; reducedMotion:
       <group ref={pondRef} position={[0, floorY + .013, pondStages[0].z]} rotation={[-Math.PI / 2, 0, .08]}>
         <group ref={pondScale} scale={[0, 0, 1]}>
           <mesh geometry={pond.geometry} material={satin} />
-          <Seams paths={[pond.seam(.965, .004)]} color="#b9d0e6" radius={.011} dash={.032} gap={.024} />
-          <Seams paths={[pond.seam(1, .001)]} color="#36597f" radius={.016} dash={0} />
-          <Seams paths={pondStitches} color="#8fb0d2" radius={.006} dash={.026} gap={.03} />
+          <Seams paths={[pond.seam(.965, .004)]} color="#c6d3dd" radius={.009} dash={.032} gap={.026} />
+          <Seams paths={[pond.seam(1, .001)]} color="#566f86" radius={.011} dash={0} />
+          <Seams paths={pondStitches} color="#8ea6bc" radius={.005} dash={.022} gap={.04} />
           <Ripples rings={pondRings} positions={pondRipples} color="#d3e2ee" />
         </group>
       </group>
@@ -393,7 +395,7 @@ function Puddles({ level, reducedMotion }: { level: WeatherLevel; reducedMotion:
         <group key={i} position={[x, floorY + .024 + (i % 2) * .003, z]} rotation={[-Math.PI / 2, 0, rotation]}>
           <group ref={(group) => { if (group) patches.current[i] = group }} scale={[0, 0, 1]}>
             <mesh geometry={puddle.geometry} material={cast} />
-            <Seams paths={[puddle.seam(.91, .008)]} color="#c2d6ea" radius={.009} dash={.027} gap={.025} />
+            <Seams paths={[puddle.seam(.91, .008)]} color="#c6d3dd" radius={.008} dash={.027} gap={.025} />
             <Seams paths={[[[-.232, -.039, .010], [-.174, .019, .012], [-.081, .041, .013]],
               [[.094, -.078, .013], [.162, -.076, .012], [.217, -.047, .010]]]}
               color={i % 2 ? '#e0b691' : '#a5bcd4'} radius={.0055} dash={.022} gap={.014} />
