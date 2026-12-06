@@ -178,7 +178,7 @@ export default function SnowGlobe({ focusRef, fallback, experience, reducedMotio
           <Village level={experience.level} />
           <Dolls level={experience.level} payoff={experience.payoff} />
           <Precipitation root={root} level={experience.level} payoff={experience.payoff} reducedMotion={reducedMotion} onSplash={onSplash} />
-          <MeltingFlake payoff={experience.payoff} reducedMotion={reducedMotion} />
+          <MeltingFlake root={root} payoff={experience.payoff} reducedMotion={reducedMotion} />
           <Glass level={experience.level} />
         </group>
       </group>

@@ -2,7 +2,7 @@ import { Component, Suspense, lazy, useCallback, useEffect, useLayoutEffect, use
 import { createRoot } from 'react-dom/client'
 import { gsap } from 'gsap'
 import { GlobeAudio } from './globeAudio'
-import { captions, experienceReducer, initialExperience, payoffTiming, rainEases, type WeatherLevel } from './weather'
+import { captions, experienceReducer, initialExperience, payoffShake, payoffTiming, rainEases, type WeatherLevel } from './weather'
 import '@fontsource/cormorant-garamond/latin-500.css'
 import '@fontsource/cormorant-garamond/latin-600-italic.css'
 import './styles.css'
@@ -78,17 +78,20 @@ function App() {
     audio.play('shake', .145, .55)
     audio.play('shake', .29, .30)
     dispatch({ type: 'shake', direction })
+    const shakeNumber = experience.shakes + 1
     const next = Math.min(experience.level + 1, 4) as WeatherLevel
+    const firstStorm = next === 4 && experience.level < 4
+    // The weather turns as soon as the first jolt lands.
     timer.current = window.setTimeout(() => {
       dispatch({ type: 'weather' })
       audio.setRain(next)
       if (next === 2 || next === 3) audio.play('umbrella', .30)
+      if (firstStorm) audio.play('thunder', .48)
       const finish = () => {
         locked.current = false
         dispatch({ type: 'ready' })
       }
-      if (next === 4 && experience.level < 4) {
-        audio.play('thunder', .48)
+      if (shakeNumber === payoffShake) {
         timer.current = window.setTimeout(() => {
           dispatch({ type: 'payoff', phase: 'flake' })
           audio.setRain(4, true)
@@ -107,10 +110,10 @@ function App() {
           }, payoffTiming.flake)
         }, payoffTiming.storm)
       } else {
-        timer.current = window.setTimeout(finish, next === 2 || next === 3 ? 530 : 355)
+        timer.current = window.setTimeout(finish, firstStorm ? 900 : next === 2 || next === 3 ? 620 : 520)
       }
-    }, experience.level === 0 ? 540 : 430)
-  }, [audio, experience.level, ready])
+    }, 300)
+  }, [audio, experience.level, experience.shakes, ready])
 
   function reset() {
     window.clearTimeout(timer.current)
@@ -145,7 +148,7 @@ function App() {
       <section className="stage" ref={stage} tabIndex={0} aria-label="Interactive textile Christmas snow globe"
         aria-describedby="orbit-help">
         <span className="sr-only" id="orbit-help">
-          A quilted village and three ragdolls beneath two grey clouds. Swipe or drag sideways to shake.
+          A quilted village and three ragdolls beneath a grey cloud, joined by a second one as the weather worsens. Swipe or drag sideways to shake.
           Drag vertically, hold Shift while dragging, or use the arrow keys to look around. Press Space or Enter to shake.
         </span>
         <GlobeBoundary>
@@ -160,7 +163,7 @@ function App() {
         <p className="prompt" role="status" ref={caption}>{captions[experience.level]}</p>
         <div className="counters">
           <p className="counter snowfall" data-emphasis={experience.payoff === 'drop' || experience.payoff === 'beat'}>SNOWFALL: <span>0 INCHES.</span></p>
-          <p className="counter">SHAKES: <span>{experience.shakes}</span></p>
+          <p className="counter shake-count">SHAKES: <span>{experience.shakes}</span></p>
         </div>
         <div className="globe-actions">
           <button type="button" ref={shakeButton} className="shake-patch" aria-disabled={busy} onClick={() => shake()}

@@ -6,9 +6,25 @@ import { rainEases, type Experience } from '../weather'
 import type { DollName } from './Dolls'
 import type { Point } from './geometry'
 import { fairyCloth } from './Village'
+import { clouds } from './staging'
 
 const names: DollName[] = ['optimist', 'prepared', 'frustrated']
 type Timeline = ReturnType<typeof gsap.timeline>
+
+// The globe rocks about a point near the base seam, so the dome stays inside the frame.
+const rockPivot = 1.1
+const cloudPivot = (index: number, at: 'position' | 'settled' = 'position') => {
+  const { sling } = clouds[index]
+  const [x, y, z] = clouds[index][at]
+  return { x, y: y + sling, z }
+}
+
+type Spring = { value: number; velocity: number; stiffness: number; damping: number }
+const spring = (stiffness: number, damping: number): Spring => ({ value: 0, velocity: 0, stiffness, damping })
+function step(item: Spring, target: number, delta: number) {
+  item.velocity += (item.stiffness * (target - item.value) - item.damping * item.velocity) * delta
+  item.value += item.velocity * delta
+}
 
 function buildRig(root: Group) {
   const node = (name: string) => root.getObjectByName(name)!
@@ -80,7 +96,14 @@ function spreadUmbrella(timeline: Timeline, canopy: Canopy, point: Point, scale:
 function resetRig(root: Group, rig: Rig) {
   root.position.set(0, 0, 0)
   root.rotation.set(0, 0, 0)
-  rig.clouds.forEach((cloud) => cloud.rotation.set(0, 0, 0))
+  rig.clouds.forEach((cloud, i) => {
+    const home = cloudPivot(i)
+    cloud.rotation.set(0, 0, 0)
+    cloud.position.set(home.x, home.y, home.z)
+    cloud.scale.setScalar(1)
+    cloud.visible = i === 0
+    cloud.userData.raining = i === 0
+  })
   rig.bunting.rotation.set(0, 0, 0)
   rig.flash.intensity = 0
   rig.folded.visible = true
@@ -102,6 +125,39 @@ function resetRig(root: Group, rig: Rig) {
     doll.rightFoot.position.y = 0
     for (const part of [doll.head, doll.left, doll.right, doll.scarf, ...doll.hair]) part.rotation.set(0, 0, 0)
   }
+}
+
+function settleClouds(rig: Rig) {
+  rig.clouds.forEach((cloud, i) => {
+    const place = cloudPivot(i, 'settled')
+    cloud.position.set(place.x, place.y, place.z)
+    cloud.scale.setScalar(1)
+    cloud.visible = true
+    cloud.userData.raining = true
+  })
+}
+
+// Shake three: the original cloud edges left while a smaller, stormier one drifts in from the upper right.
+function cloudArrival(rig: Rig, swing: { value: number }, invalidate: () => void) {
+  const [original, newcomer] = rig.clouds
+  const entry = clouds[1].entry!
+  const home = cloudPivot(0, 'settled')
+  const place = cloudPivot(1, 'settled')
+  newcomer.position.set(...entry)
+  newcomer.scale.setScalar(.3)
+  newcomer.visible = true
+  newcomer.userData.raining = false
+  swing.value = 0
+  return gsap.timeline({ onUpdate: invalidate })
+    .to(original.position, { x: home.x, y: home.y, z: home.z, duration: 1.5, ease: 'sine.inOut' }, .05)
+    .to(newcomer.position, { x: place.x, z: place.z, duration: 1.45, ease: 'power2.out' }, 0)
+    .to(newcomer.position, { y: place.y, duration: 1.45, ease: 'back.out(1.25)' }, 0)
+    .to(newcomer.scale, { x: 1, y: 1, z: 1, duration: 1.2, ease: 'back.out(1.35)' }, 0)
+    .to(swing, { value: .55, duration: .55, ease: 'sine.out' }, 0)
+    .to(swing, { value: -.42, duration: .42, ease: 'sine.inOut' }, .95)
+    .to(swing, { value: .22, duration: .38, ease: 'sine.inOut' }, 1.37)
+    .to(swing, { value: 0, duration: .9, ease: 'elastic.out(1,.45)' }, 1.75)
+    .call(() => { newcomer.userData.raining = true }, [], .95)
 }
 
 function characterReaction(rig: Rig, timeline: Timeline, level: Experience['level'], shakes: number, firstStorm: boolean, reduced: boolean) {
@@ -188,7 +244,20 @@ export function GlobeMotion({ root, grip, experience, reducedMotion, onReady }: 
   const shake = useRef<Timeline | null>(null)
   const reaction = useRef<Timeline | null>(null)
   const finale = useRef<Timeline | null>(null)
+  const arrival = useRef<Timeline | null>(null)
   const impulses = useRef({ swing: 0 })
+  const arrivalSwing = useRef({ value: 0 })
+  // Vertical hops for the three dolls: one set from the shake, one from the hopeful moment in the payoff.
+  const hops = useRef([0, 0, 0])
+  const cheers = useRef([0, 0, 0])
+  const springs = useRef({
+    clouds: [spring(34, 2.6), spring(46, 3.0)],
+    bunting: spring(62, 5.2),
+    umbrellas: spring(88, 6.4),
+    bodies: [spring(150, 9), spring(136, 8.4), spring(162, 9.6)],
+    scarves: [spring(96, 5.4), spring(104, 5.8), spring(90, 5.0)],
+    hair: spring(170, 8),
+  })
   const stormBegan = useRef(false)
   const lastReaction = useRef(0)
   const idleTime = useRef(0)
@@ -201,6 +270,7 @@ export function GlobeMotion({ root, grip, experience, reducedMotion, onReady }: 
       shake.current?.kill()
       reaction.current?.kill()
       finale.current?.kill()
+      arrival.current?.kill()
       resetRig(scene, rig.current!)
       rig.current = null
       fairyCloth.forEach((material) => { material.emissiveIntensity = .97 })
@@ -217,7 +287,16 @@ export function GlobeMotion({ root, grip, experience, reducedMotion, onReady }: 
       shake.current?.kill()
       reaction.current?.kill()
       finale.current?.kill()
+      arrival.current?.kill()
+      arrival.current = null
       impulses.current.swing = 0
+      arrivalSwing.current.value = 0
+      hops.current.fill(0)
+      cheers.current.fill(0)
+      const all = springs.current
+      for (const item of [...all.clouds, all.bunting, all.umbrellas, ...all.bodies, ...all.scarves, all.hair]) {
+        item.value = item.velocity = 0
+      }
       stormBegan.current = false
       lastReaction.current = 0
       idleTime.current = 0
@@ -228,22 +307,28 @@ export function GlobeMotion({ root, grip, experience, reducedMotion, onReady }: 
 
     if (reducedMotion) {
       shake.current?.kill()
-      scene.position.x = 0
+      scene.position.set(0, 0, 0)
       scene.rotation.set(0, 0, 0)
       scene.parent?.rotation.set(0, 0, 0)
       scene.parent?.position.set(0, 0, 0)
       impulses.current.swing = 0
+      hops.current.fill(0)
       puppet.flash.intensity = 0
       puppet.clouds.forEach((cloud) => cloud.rotation.set(0, 0, 0))
       puppet.bunting.rotation.set(0, 0, 0)
       fairyCloth.forEach((material) => { material.emissiveIntensity = .97 })
       puppet.dolls.forEach((doll) => {
+        doll.pose.position.y = 0
         doll.scarf.rotation.set(0, 0, 0)
         doll.hair.forEach((hair) => hair.rotation.set(0, 0, 0))
         doll.eyes.scale.y = 1
         doll.breath.scale.y = 1
         doll.breath.position.y = .359
       })
+      if (level >= 3) {
+        arrival.current?.progress(1)
+        settleClouds(puppet)
+      }
       reaction.current?.progress(1)
       invalidate()
     }
@@ -251,25 +336,42 @@ export function GlobeMotion({ root, grip, experience, reducedMotion, onReady }: 
     if (status === 'shaking' && !reducedMotion) {
       shake.current?.kill()
       const d = Math.sign(direction) || 1
-      shake.current = gsap.timeline({ onUpdate: invalidate })
-        .to(scene.rotation, { z: -.087 * d, y: .059 * d, x: -.025, duration: .085, ease: 'power2.out' })
-        .to(scene.rotation, { z: .098 * d, y: -.052 * d, x: .027, duration: .102, ease: 'sine.inOut' })
-        .to(scene.rotation, { z: -.060 * d, y: .034 * d, x: -.017, duration: .098, ease: 'sine.inOut' })
-        .to(scene.rotation, { z: .024 * d, y: -.015 * d, x: .011, duration: .086, ease: 'sine.inOut' })
-        .to(scene.rotation, { z: 0, y: 0, x: 0, duration: .199, ease: 'elastic.out(1,.48)' })
-        .to(scene.position, { x: .099 * d, duration: .085, ease: 'power2.out' }, 0)
-        .to(scene.position, { x: -.104 * d, duration: .102, ease: 'sine.inOut' }, .085)
-        .to(scene.position, { x: .047 * d, duration: .098, ease: 'sine.inOut' }, .187)
-        .to(scene.position, { x: 0, duration: .31, ease: 'elastic.out(1,.51)' }, .285)
-        .to(impulses.current, { swing: 1.24 * d, duration: .113 }, .015)
-        .to(impulses.current, { swing: -.95 * d, duration: .116 }, .129)
-        .to(impulses.current, { swing: .48 * d, duration: .104 }, .245)
-        .to(impulses.current, { swing: 0, duration: .31, ease: 'elastic.out(1,.62)' }, .35)
-      if (level === 0) {
-        puppet.dolls.forEach((doll, i) => {
-          shake.current!.to(doll.head.rotation, { x: -.15 - i * .022, duration: .21, ease: 'power2.out' }, .34 + i * .035)
-        })
+      // Each accepted shake rocks a little harder, from about 5.3 to 7 degrees at the first jolt.
+      const amp = 1 + Math.min(shakes - 1, 4) * .085
+      const peak = .092 * amp
+      const rock = { angle: 0, x: 0, twist: 0, tilt: 0, lift: 0 }
+      const apply = () => {
+        scene.rotation.set(rock.tilt, rock.twist, rock.angle)
+        scene.position.set(rock.x + rockPivot * Math.sin(rock.angle), rockPivot * (1 - Math.cos(rock.angle)) + rock.lift, 0)
+        // The contents lag behind the glass, so they swing against the rock.
+        impulses.current.swing = -rock.angle / .092 * 1.18
+        invalidate()
       }
+      const beats: [number, number, string][] = [
+        [1, .075, 'power3.out'], [-.86, .115, 'sine.inOut'], [.6, .108, 'sine.inOut'],
+        [-.37, .102, 'sine.inOut'], [.2, .096, 'sine.inOut'], [-.08, .09, 'sine.inOut'],
+      ]
+      const timeline = gsap.timeline({ onUpdate: apply, onComplete: apply })
+      let at = 0
+      for (const [share, duration, ease] of beats) {
+        timeline.to(rock, {
+          angle: -share * peak * d, x: share * .085 * amp * d, twist: share * .05 * d, tilt: -share * .02,
+          duration, ease,
+        }, at)
+        at += duration
+      }
+      timeline.to(rock, { angle: 0, x: 0, twist: 0, tilt: 0, duration: .36, ease: 'elastic.out(1,.5)' }, at)
+        .to(rock, { lift: .045 * amp, duration: .07, ease: 'power2.out' }, 0)
+        .to(rock, { lift: 0, duration: .24, ease: 'bounce.out' }, .07)
+      // The dolls hop on the first jolt and again, smaller, on the rebound.
+      puppet.dolls.forEach((_, i) => {
+        const height = (.072 + i * .012) * amp
+        timeline.to(hops.current, { [i]: height, duration: .085, ease: 'power2.out' }, .025 + i * .03)
+          .to(hops.current, { [i]: 0, duration: .15, ease: 'power2.in' }, .11 + i * .03)
+          .to(hops.current, { [i]: height * .45, duration: .08, ease: 'power2.out' }, .29 + i * .035)
+          .to(hops.current, { [i]: 0, duration: .13, ease: 'power2.in' }, .37 + i * .035)
+      })
+      shake.current = timeline
     }
 
     if (status === 'reacting' && lastReaction.current !== shakes) {
@@ -277,6 +379,10 @@ export function GlobeMotion({ root, grip, experience, reducedMotion, onReady }: 
       reaction.current?.kill()
       const timeline = gsap.timeline({ paused: true, defaults: { duration: .29, ease: 'power2.inOut' }, onUpdate: invalidate })
       characterReaction(puppet, timeline, level, shakes, !stormBegan.current, reducedMotion)
+      if (level === 3 && !arrival.current) {
+        if (reducedMotion) settleClouds(puppet)
+        else arrival.current = cloudArrival(puppet, arrivalSwing.current, invalidate)
+      }
       if (level === 4) stormBegan.current = true
       if (reducedMotion) timeline.progress(1)
       else timeline.play()
@@ -292,22 +398,35 @@ export function GlobeMotion({ root, grip, experience, reducedMotion, onReady }: 
     finale.current?.kill()
     const timeline = gsap.timeline({ paused: true, defaults: { duration: .29, ease: 'power2.inOut' }, onUpdate: invalidate })
     if (experience.payoff === 'flake') {
+      // Everyone looks up; the optimist bounces with both arms raised.
       timeline.to(optimist.pose.scale, { y: 1, x: 1, z: 1 }, 0)
         .to(optimist.pose.rotation, { x: 0, z: .04 }, 0)
-        .to(optimist.head.rotation, { x: -.32, y: .14, z: -.06 }, .02)
-        .to(optimist.right.rotation, armAim(optimist.right, [.43, 1.02, .18]), .06)
-        .to(prepared.head.rotation, { x: -.36, y: -.18, z: .05 }, .15)
-        .to(frustrated.head.rotation, { x: -.34, y: -.28, z: .10 }, .22)
-        .to(optimist.head.rotation, { x: -.04, y: .23, duration: 1.14 }, .83)
-        .to(prepared.head.rotation, { x: -.015, duration: 1.05 }, .99)
-        .to(frustrated.head.rotation, { x: .03, duration: 1.0 }, 1.08)
+        .to(optimist.head.rotation, { x: -.36, y: .10, z: -.06 }, .02)
+        .to(optimist.right.rotation, armAim(optimist.right, [.43, 1.08, .18]), .06)
+        .to(optimist.left.rotation, armAim(optimist.left, [-.44, 1.06, .18]), .10)
+        .to(prepared.head.rotation, { x: -.38, y: -.16, z: .05 }, .15)
+        .to(frustrated.head.rotation, { x: -.34, y: -.26, z: .10 }, .22)
+        .to(cheers.current, { 0: .11, duration: .14, ease: 'power2.out' }, .30)
+        .to(cheers.current, { 0: 0, duration: .17, ease: 'power2.in' }, .44)
+        .to(cheers.current, { 0: .085, duration: .13, ease: 'power2.out' }, .64)
+        .to(cheers.current, { 0: 0, duration: .16, ease: 'power2.in' }, .77)
+        .to(optimist.head.rotation, { x: -.12, y: .14, duration: 1.6 }, 1.1)
+        .to(prepared.head.rotation, { x: -.10, y: .02, duration: 1.5 }, 1.2)
+        .to(frustrated.head.rotation, { x: -.06, y: -.08, duration: 1.4 }, 1.3)
     } else if (experience.payoff === 'drop') {
-      timeline.to(optimist.head.rotation, { x: .27, duration: .21 }, 0)
-        .to(prepared.head.rotation, { x: .23, duration: .22 }, .03)
-        .to(frustrated.head.rotation, { x: .28, duration: .24 }, .035)
+      timeline.to(optimist.head.rotation, { x: .05, y: .2, duration: .4 }, 0)
+        .to(optimist.left.rotation, armAim(optimist.left, [-.32, .70, .18]), .1)
+        .to(prepared.head.rotation, { x: .05, duration: .4 }, .05)
+        .to(frustrated.head.rotation, { x: .12, duration: .45 }, .08)
+        .to(optimist.head.rotation, { x: .27, duration: .3 }, .55)
+        .to(prepared.head.rotation, { x: .23, duration: .3 }, .58)
+        .to(frustrated.head.rotation, { x: .28, duration: .3 }, .6)
     } else {
       timeline.to(optimist.right.rotation, armAim(optimist.right, [.31, .56, .15]), .10)
-        .to(optimist.pose.scale, { y: .925 }, .12)
+        .to(optimist.left.rotation, armAim(optimist.left, [-.30, .58, .14]), .12)
+        .to(optimist.pose.scale, { y: .9, x: 1.02 }, .12)
+        .to(optimist.head.rotation, { x: .32, y: 0, z: .08, duration: .5 }, .14)
+        .to(prepared.head.rotation, { x: .2, y: .18, z: -.05, duration: .4 }, .3)
         .to(frustrated.pose.scale, { y: .91, x: 1.022 }, .20)
         .to(frustrated.head.rotation, { x: .25, z: -.15 }, .21)
         .to(frustrated.left.rotation, armAim(frustrated.left, [-.37, .535, .12]), .22)
@@ -330,7 +449,8 @@ export function GlobeMotion({ root, grip, experience, reducedMotion, onReady }: 
   useFrame((_, delta) => {
     const puppet = rig.current
     if (!puppet || reducedMotion) return
-    const time = idleTime.current += Math.min(delta, .055)
+    const dt = Math.min(delta, .055)
+    const time = idleTime.current += dt
     const level = experience.level
     const wind = [0, .014, .032, .082, .122][level] * (rainEases(experience.payoff) ? .25 : 1)
     const presentation = root.current?.parent
@@ -340,29 +460,44 @@ export function GlobeMotion({ root, grip, experience, reducedMotion, onReady }: 
       presentation.position.x += (lean * .062 - presentation.position.x) * Math.min(1, delta * 16)
     }
     const swing = impulses.current.swing + lean * .27
+    // Secondary motion: each part follows the swing on its own spring, so it trails the glass and overshoots.
+    const all = springs.current
+    for (let sub = 0; sub < 3; sub++) {
+      const h = dt / 3
+      all.clouds.forEach((item) => step(item, swing, h))
+      step(all.bunting, swing, h)
+      step(all.umbrellas, swing, h)
+      step(all.hair, swing, h)
+      all.bodies.forEach((item) => step(item, swing, h))
+      all.scarves.forEach((item) => step(item, swing, h))
+    }
     const sway = Math.sin(time * 3.1)
     puppet.clouds.forEach((cloud, i) => {
-      cloud.rotation.z = Math.sin(time * (1.38 + i * .29) + i * 2.12) * (.025 + wind * .29) + swing * (.112 - i * .033)
-      cloud.rotation.x = Math.sin(time * 1.1 + i * 1.7) * .019
+      const extra = i === 1 ? arrivalSwing.current.value * .3 : 0
+      cloud.rotation.z = Math.sin(time * (1.38 + i * .29) + i * 2.12) * (.025 + wind * .29) + all.clouds[i].value * (.15 - i * .02) + extra
+      cloud.rotation.x = Math.sin(time * 1.1 + i * 1.7) * .019 + all.clouds[i].value * .03
     })
-    puppet.folded.rotation.z = -.24 + swing * .088
+    puppet.folded.rotation.z = -.24 + all.umbrellas.value * .12
     for (const canopy of [puppet.main, puppet.small]) {
       if (!canopy.umbrella.visible) continue
-      canopy.frame.rotation.z = swing * .097 + wind * Math.sin(time * 3.5 + (canopy === puppet.small ? 1.5 : .0)) * .22
+      canopy.frame.rotation.z = all.umbrellas.value * .13 + wind * Math.sin(time * 3.5 + (canopy === puppet.small ? 1.5 : .0)) * .22
+      canopy.frame.rotation.x = all.umbrellas.value * .035
     }
-    puppet.bunting.rotation.z = Math.sin(time * 1.62 + .4) * (.007 + wind * .25) - swing * .044
-    puppet.bunting.rotation.x = Math.sin(time * 2.17) * (.012 + wind * .48)
+    puppet.bunting.rotation.z = Math.sin(time * 1.62 + .4) * (.007 + wind * .25) - all.bunting.value * .06
+    puppet.bunting.rotation.x = Math.sin(time * 2.17) * (.012 + wind * .48) + all.bunting.value * .05
     puppet.dolls.forEach((doll, i) => {
       const offset = i * 1.43
       const blinkPhase = (time + i * 1.15 + 1.9) % (4.3 + i * .48)
       const blink = blinkPhase < .15 ? Math.sin(blinkPhase / .15 * Math.PI) : 0
       doll.eyes.scale.y = 1 - blink * .92
+      doll.pose.position.y = hops.current[i] + cheers.current[i]
       doll.breath.scale.y = 1 + Math.sin(time * 2.25 + offset) * .008
-      doll.breath.rotation.z = swing * (.046 - i * .006)
-      doll.breath.position.y = .359 + Math.abs(swing) * (.024 + i * .009) * (.7 + .30 * Math.sin(time * 19 + i))
-      doll.scarf.rotation.z = swing * .14 + (Math.sin(time * 3.1 + offset) + .45) * wind
+      doll.breath.rotation.z = all.bodies[i].value * (.075 - i * .008)
+      doll.breath.rotation.x = all.bodies[i].value * .02
+      doll.breath.position.y = .359
+      doll.scarf.rotation.z = all.scarves[i].value * .24 + (Math.sin(time * 3.1 + offset) + .45) * wind
       doll.scarf.rotation.x = Math.sin(time * 2.48 + offset) * (.023 + wind * .69)
-      doll.hair.forEach((hair, side) => { hair.rotation.z = swing * .078 + (side ? sway : -sway) * wind * .39 })
+      doll.hair.forEach((hair, side) => { hair.rotation.z = all.hair.value * .12 + (side ? sway : -sway) * wind * .39 })
       if (level === 0 && experience.status === 'ready') {
         const glance = Math.max(0, Math.sin(time * .83 + offset)) ** 8
         doll.head.rotation.x = -.11 * glance

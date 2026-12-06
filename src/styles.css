@@ -173,38 +173,56 @@ h1 em {
 
 .counters {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 14px;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
   padding-inline: 8px;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .counters .counter {
   color: #f1debf;
-  font-size: clamp(12px, 2.9vw, 15px);
-  letter-spacing: .12em;
+  letter-spacing: .08em;
   margin-top: 0;
   white-space: nowrap;
+}
+
+/* The snowfall counter is the punchline, so it gets the most weight under the globe. */
+.counters .snowfall {
+  align-items: baseline;
+  font: 600 24px/1.1 system-ui, sans-serif;
+  letter-spacing: .07em;
+  text-shadow: 0 2px 6px #070b1299;
+}
+
+.counters .snowfall span {
+  display: inline-block;
+  margin-inline-start: .3em;
+  color: #ffd29c;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: .03em;
+}
+
+.counters .shake-count {
+  font: 600 16px/1.2 system-ui, sans-serif;
+  letter-spacing: .14em;
+  color: #e2cfb2;
 }
 
 .counter span { color: #ffcf96; margin-inline-start: .3em; }
 .counters .counter::before,
 .counters .counter::after { display: none; }
-.counters .counter + .counter::before {
-  display: block;
-  margin-inline: 0 11px;
-  background: #e5ba8d;
-}
 
 .snowfall[data-emphasis='true'] span {
   color: #fff2d6;
-  text-shadow: 0 0 10px #ffc48a;
-  animation: snowfall-emphasis .6s ease-out;
+  text-shadow: 0 0 12px #ffc48a, 0 0 2px #fff2d6;
+  animation: snowfall-emphasis .7s ease-out;
 }
 
 @keyframes snowfall-emphasis {
-  35% { transform: scale(1.14); }
+  30% { transform: scale(1.2) rotate(-2deg); }
+  60% { transform: scale(.97); }
 }
 
 .globe-actions {
@@ -212,16 +230,16 @@ h1 em {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: clamp(8px, 3.3vw, 20px);
-  margin: 8px auto 0;
+  margin: 10px auto 0;
 }
 
 .globe-actions button {
   border: 0;
   background: transparent;
   color: #efd1ad;
-  min-height: 36px;
+  min-height: 44px;
   padding: 3px 1px;
-  font: 600 13px/1.2 system-ui, sans-serif;
+  font: 600 15px/1.2 system-ui, sans-serif;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -233,26 +251,33 @@ h1 em {
   position: relative;
   grid-column: 2;
   grid-row: 1;
-  min-width: clamp(104px, 31vw, 145px);
-  min-height: 45px;
-  padding: 5px 20px 6px;
-  border: 1px solid #c08672;
-  border-radius: 10px 9px 11px 9px;
-  color: #fff0d7;
+  min-width: 172px;
+  min-height: 54px;
+  padding: 6px 28px 8px;
+  border: 2px solid #d49a82;
+  border-radius: 12px 11px 13px 11px;
+  color: #fff4e0;
   background:
-    repeating-linear-gradient(45deg, #fba2860b 0 1px, #3b10192b 1px 3px, transparent 3px 5px),
-    linear-gradient(#9a4854, #6d2b3c);
-  box-shadow: 0 3px 8px #090e17a8, inset 0 0 6px #f0a27561;
-  font: italic 600 30px/.9 'Cormorant Garamond', Georgia, serif;
+    repeating-linear-gradient(45deg, #fba2860d 0 1px, #3b10192b 1px 3px, transparent 3px 5px),
+    linear-gradient(#a84c5a, #7a2e40);
+  box-shadow: 0 4px 12px #050910c4, 0 0 0 3px #2a121a66, inset 0 0 7px #f0a27566;
+  font: italic 600 34px/.9 'Cormorant Garamond', Georgia, serif;
+  text-shadow: 0 1px 2px #3a0f1a;
 }
 
 .shake-patch::after {
   content: '';
   position: absolute;
-  inset: 4px;
-  border: 1px dashed #f5c9a9aa;
-  border-radius: 6px;
+  inset: 5px;
+  border: 1.5px dashed #f7d3b6c4;
+  border-radius: 7px;
   pointer-events: none;
+}
+
+.globe-actions .shake-patch:not([aria-disabled='true']):hover {
+  background:
+    repeating-linear-gradient(45deg, #fba2860d 0 1px, #3b10192b 1px 3px, transparent 3px 5px),
+    linear-gradient(#b65564, #843246);
 }
 
 .globe-actions button[aria-disabled='true'] { opacity: .76; cursor: default; }
@@ -260,12 +285,24 @@ h1 em {
 .globe-actions .shake-patch:active { transform: translateY(1px); }
 .globe-actions button:focus-visible { outline: 1px dashed #f5d2ac; outline-offset: 2px; }
 
+@media (max-width: 580px) {
+  .counters .snowfall { font-size: 20px; }
+  .counters .snowfall span { font-size: 27px; }
+}
+
+@media (max-height: 640px) and (min-width: 581px) {
+  .counters { margin-top: 5px; gap: 0; }
+  .counters .snowfall span { font-size: 30px; }
+  .globe-actions { margin-top: 6px; }
+}
+
 @media (max-height: 510px) {
   .page { padding-block: 10px 9px; }
   .forecast { margin-top: 4px; font-size: 14px; }
   .prompt { font-size: 21px; }
+  .counters { flex-direction: row; gap: 18px; align-items: baseline; }
   .globe-actions { margin-top: 5px; }
-  .globe-actions .shake-patch { min-height: 36px; font-size: 25px; }
+  .globe-actions .shake-patch { min-height: 48px; font-size: 28px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -340,22 +340,26 @@ const skyCloth = ['#9cabb9', '#929eae', '#8795aa', '#728399', '#647285']
 
 function Cloud({ index, level }: { index: number; level: WeatherLevel }) {
   const { position, scale, sling } = clouds[index]
-  const textile = index === 0 ? smallCloud : cloud
+  const original = index === 0
+  const textile = original ? cloud : smallCloud
   const material = useMemo(() => cloth(skyCloth[0], 'felt').clone(), [])
   useLayoutEffect(() => () => material.dispose(), [material])
-  material.color.set(skyCloth[level])
+  // The newcomer is cut from a slightly stormier felt than the original.
+  material.color.set(skyCloth[Math.min(4, level + (original ? 0 : 1))])
   return (
-    <group name={`cloud-pivot-${index}`} position={[position[0], position[1] + sling, position[2]]}>
-      <group position={[0, -sling, 0]} rotation={[.02, index ? -.08 : .14, index ? .11 : -.09]} scale={scale}>
+    <group name={`cloud-pivot-${index}`} position={[position[0], position[1] + sling, position[2]]} visible={original}>
+      <group position={[0, -sling, 0]} rotation={[.02, original ? -.08 : .16, original ? .05 : -.10]} scale={scale}>
         <group name={`rain-emitter-${index}`} position={[0, -.19, 0]} />
-        <Seams paths={[[[-.32, .315, -.045], [-.40, sling / scale, -.070]],
-          [[.33, index ? .47 : .252, -.045], [.42, sling / scale * .92, -.068]]]}
-          color="#a49b8d" radius={.008} dash={0} />
+        <Seams paths={[[[-.32, original ? .40 : .315, -.045], [-.40, sling / scale, -.070]],
+          [[.33, original ? .47 : .252, -.045], [.42, sling / scale * .92, -.068]]]}
+          color="#a49b8d" radius={.008 / Math.sqrt(scale)} dash={0} />
         <mesh geometry={textile.geometry} material={material} />
         <Seams paths={[textile.seam(1)]} color="#7b818c" radius={.014} dash={0} />
-        <Seams paths={[textile.seam(.923, .009)]} color="#d9c8b2" radius={.010} dash={.040} gap={.034} />
-        <Seams paths={[[[-.59, -.025], [-.52, .001], [-.43, .006], [-.36, -.014]],
-          [[.18, .179], [.26, .205], [.35, .195]]].map((line) => line.map(([x, y]) => textile.face(x, y, .005)))}
+        <Seams paths={[textile.seam(.923, .009)]} color={original ? '#d9c8b2' : '#c9b7a6'} radius={.010} dash={.040} gap={.034} />
+        <Seams paths={(original ? [[[-.59, -.025], [-.52, .001], [-.43, .006], [-.36, -.014]],
+          [[.18, .179], [.26, .205], [.35, .195]]] : [[[-.52, -.03], [-.43, -.004], [-.33, -.012]],
+          [[.06, .14], [.14, .17], [.24, .15]], [[.40, .03], [.49, .06], [.57, .04]]])
+          .map((line) => line.map(([x, y]) => textile.face(x, y, .005)))}
           color="#858d99" radius={.008} dash={.023} gap={.017} />
       </group>
     </group>

@@ -8,7 +8,9 @@ export const captions = [
 
 export type WeatherLevel = 0 | 1 | 2 | 3 | 4
 export type Payoff = 'idle' | 'flake' | 'drop' | 'beat' | 'complete'
-export const payoffTiming = { storm: 1320, flake: 2150, drop: 260, beat: 560 }
+// The payoff plays once, on the fifth shake: the storm rages, eases, a flake drifts down and melts on the umbrella.
+export const payoffShake = 5
+export const payoffTiming = { storm: 1150, flake: 3000, drop: 1000, beat: 1300 }
 export const rainEases = (payoff: Payoff) => payoff === 'flake' || payoff === 'drop' || payoff === 'beat'
 
 export type Experience = {
